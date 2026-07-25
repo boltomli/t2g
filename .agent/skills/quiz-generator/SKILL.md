@@ -9,7 +9,7 @@ Turns any text into an interactive quiz game. Two-phase pipeline: knowledge anal
 
 ## Quick Start
 
-### From raw text (recommended)
+### From raw text (recommended — one command, full pipeline)
 
 ```bash
 cd /path/to/text2game
@@ -18,16 +18,26 @@ uv run python -m pi_mode.generators.quiz from-text -t <text_file.txt> -n my_quiz
 
 Output: `generated_games/my_quiz/my_quiz.html` — open in browser.
 
-### From analysis.json (if you already analyzed)
+### From analysis.json (if you already ran text-analyzer)
 
 ```bash
 uv run python -m pi_mode.generators.quiz generate -a <analysis.json> -n my_quiz -q 10
 ```
 
-### From existing question bank
+### From existing question bank (re-sample without regenerating)
 
 ```bash
 uv run python -m pi_mode.generators.quiz sample -b <question_bank.json> -q 10
+```
+
+### Two-step pipeline (for more control)
+
+```bash
+# Step 1: Analyze text for knowledge points
+uv run python -m pi_mode.generators.quiz from-text -t <text_file.txt> -n my_quiz --analyze-only
+
+# Step 2: Generate quiz from analysis
+uv run python -m pi_mode.generators.quiz generate -a generated_games/my_quiz/analysis.json -n my_quiz -q 20
 ```
 
 ## Pipeline Overview
@@ -58,11 +68,32 @@ Compile to HTML
 
 ### Common Flags
 
-- `-n <name>` — output folder name (default: "quiz")
-- `-q <N>` — number of questions per quiz (default: 10)
-- `--no-llm` — template-only mode (no LLM, lower quality)
-- `--no-cache` — force regeneration, skip cached results
-- `-o <dir>` — output directory (default: ./generated_games)
+| Flag | Description |
+|------|-------------|
+| `-n <name>` | Output folder name (default: "quiz") |
+| `-q <N>` | Number of questions per quiz (default: 10) |
+| `-o <dir>` | Output directory (default: ./generated_games) |
+| `--no-llm` | Template-only mode (no LLM, lower quality) |
+| `--no-cache` | Force regeneration, skip cached results |
+
+### Cache Management
+
+```bash
+# Show quiz cache info
+uv run python -m pi_mode.generate --cache-info
+
+# Clear quiz cache
+uv run python -m pi_mode.generate --clear-cache
+```
+
+### Integration with Other Skills
+
+The quiz generator can consume analysis.json from the text-analyzer skill:
+```bash
+# Full pipeline: text → analysis → quiz
+uv run python -m pi_mode.analyze <text.txt> -o analysis.json
+uv run python -m pi_mode.generators.quiz generate -a analysis.json -n my_quiz -q 15
+```
 
 ## How It Works
 
@@ -159,19 +190,34 @@ Key rules:
 
 ```
 generated_games/<name>/
-├── <name>.twee          # Twee source
-├── <name>.html          # Compiled quiz (open this)
-├── question_bank.json   # Full question bank
-├── questions.json       # All questions
+├── <name>.twee          # Twee source (editable in Twine editor)
+├── <name>.html          # Compiled quiz (open this in browser)
+├── question_bank.json   # Full question bank (all questions, all knowledge points)
+├── questions.json       # All questions in structured format
+├── analysis.json        # Knowledge analysis (concepts, facts, causes, etc.)
 └── metadata.json        # Generation metadata
 ```
 
+### question_bank.json
+
+Contains the complete bank of questions. Each question has:
+- `type`: true_false / single_choice / multiple_choice
+- `question`: The question text
+- `options`: Answer options (with correct answer marked)
+- `answer`: The correct answer
+- `explanation`: Why this is correct
+- `source`: Which knowledge point it came from
+
 ## Troubleshooting
 
-**LLM not available**: Check `LLM_API_URL` in `.env` and ensure LM Studio is running.
+**LLM not available**: Check `LLM_API_URL` in `.env` and ensure LM Studio is running. Use `--no-llm` for template-only mode.
 
 **Low quality questions**: Increase `LLM_TEMPERATURE` or use a larger model. Template fallback (`--no-llm`) produces basic questions only.
 
 **Compilation fails**: Run manually: `uv run python pi_mode/compile_twee.py <project_dir>`
 
-**Questions too few**: The bank covers all knowledge points. Use `-q` to control how many are sampled per quiz session.
+**Questions too few**: The bank covers all knowledge points. Use `-q` to control how many are sampled per quiz session. The full bank is always generated; `-q` only affects how many appear per quiz run.
+
+**Distractors seem random**: The prompt requires distractors to come from real content in the text. If the text is short, there may not be enough material for good distractors.
+
+**Same quiz every time**: The JavaScript runtime shuffles the question bank at load time. If you're seeing identical quizzes, try clearing the browser cache or regenerating with `--no-cache`.
