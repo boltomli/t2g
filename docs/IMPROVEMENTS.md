@@ -245,11 +245,12 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 | **P0 缺陷** ✅ | 选项文本丢失、game_state 不累积、flag/关系无 schema、goal 当台词、endings 无 trigger、知识解锁越界、运行时硬编码 flag 与死代码、Twine flag/结局失效 | 改动小、收益最大，先做 |
 | **P1 重要** ✅ | 状态契约（声明式 state vars）+ 条件表达式求值（结局 trigger、conditional_lines 回响）+ VN 必备系统（backlog/auto/skip/存档/流程图）+ 音频首版（内容包计划 + 运行时消费层） | 让"选择真的有后果" |
 | **P2** ✅ | design.json 设计中间层 + 场景级分析 + 机制级推荐 + 表现层（背景/立绘占位/转场）+ 质量闸门与自动试玩 + 素材清单 | 从"能跑"到"好玩" |
-| **P3** | 统一叙事中间格式（Ink）与多引擎渲染 | 规模化，未开始 |
+| **P3** | 统一叙事中间格式（Ink）与多引擎渲染 | **暂不实施**，评估结论见 §10 |
 
-> P0–P2 已落地并验证；唯一未做的是 P3 的「统一叙事中间格式（Ink）」——
-> 目前 VN（Godot）与 Twine（HTML）各自渲染同一份 story/state 语义，
-> 换 Ink 属于架构演进，收益在于跨引擎复用与更强的条件/变量语法。
+> P0–P2 已落地并验证。P3 的 Ink 迁移已完成评估但**决定暂不做**：
+> 收益（LIST/线索、tunnel 复用、算术条件、成熟运行时）真实存在，
+> 代价（Godot 运行时依赖、表现层字段退化成 tag、QA 失效、小模型不适配）
+> 也很实在。结论与触发条件见 §10。
 
 ---
 
@@ -384,3 +385,85 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
   目录占用失败（环境问题，非本次改动引入）。
 - 模板（无 LLM）模式的章节仍是旁白 + 选择，没有对话：台词只由 LLM 阶段产出，
   宁可少也不要伪台词。
+
+---
+
+## 10. Ink 评估（结论：暂不实施）
+
+> 本节只记录评估结论，**未做任何代码改动**。Ink 指 [inkle/ink](https://github.com/inkle/ink)
+> 叙事脚本语言及其运行时（inkjs / inkcpp / godot-ink）。
+
+### 10.1 一句话结论
+
+对当前项目形态（JSON 契约 + 双渲染器 + 已跑通 QA + 本地小模型 + 零依赖 Godot 产物），
+**不建议现在把 Ink 作为源码或运行时**。若将来要引入，正确姿势是：保持 JSON 作为 IR，
+把 Ink 当**导出目标**（`story.json → .ink`，用 `inklecate`/inkjs 编译校验 + Inky 人工评审），
+不动 Godot 路径。
+
+### 10.2 Ink 能补的短板（真实收益）
+
+| 我们的现状 | Ink 的对应能力 |
+|---|---|
+| 条件只有 6 种类型，**不支持算术** | `~ temp d = face - bad_count`、`{d > 2: ...}` 任意表达式、内联 `{x: A \| B}` |
+| `design.secrets` 已设计但**无法落地成机制** | **`LIST`** 类型：`LIST clues = (none)`、`clues += (rumor, ledger)`、`{ledger in clues: ...}` —— 天然的线索簿 |
+| 同一场景多章出现只能复制台词 | **tunnel / thread** 与 knot 参数化，一处定义多处调用 |
+| 分支图校验与试玩是自研的 | `inklecate`/inkjs **编译器**做语法 + divert 引用校验，线号级报错；inkjs 可脚本化遍历做真实运行时试玩 |
+| 手写存档（chapter_id + line_index + flags + stats） | `story.state.ToJson()` / `LoadJson()`，状态即真相，天然支持回溯 |
+| 自建 HTML 运行时（链接 setter、`[if]` 解析、嵌套条件——刚修过两个 bug） | inkjs（MIT，成熟）直接替掉这套自研代码 |
+
+### 10.3 问题与代价（按严重度）
+
+1. **Godot 运行时依赖（最硬）**：现有产物是"裸 Godot 4.7 打开即跑、零依赖"。
+   改用 Ink 要引入 `godot-ink`（GDExtension + inkcpp，需各平台预编译 addon 打进每个
+   生成项目）或 `inkgd`（纯 GDScript 移植，性能与维护状况需实测）。带来 addon 与
+   Godot 版本绑定（我们锁 4.7）、导出模板要带二进制等风险。
+2. **表现层元数据退化成 tag**：Ink 只给"文本 + tag 字符串"。现有 `type/speaker/effect/
+   tension/consequences/ending_hint/sub_text/plot_impact` 都是有 schema 的字段，
+   被运行时、QA、音频、素材清单消费。改 tag 后一个拼写错误会**静默丢立绘/音效**，
+   需要再造 tag 校验器；`sub_text`（内心暗示）与 `ending_hint`（结局倾向）更是没有原生槽位，
+   而它们正是"不剧透 + 结局可算"的关键。
+3. **现有质量闸门失效或需重写**：`qa.py` 的悬空 flag、换词式分支、选项无状态变化，
+   全建立在"后果是数据"的前提上；Ink 里写变量是 `~ face++` 语句，要检测"只写不读"
+   必须自己解析 ink AST。Ink 编译器只保证引用存在，**不保证选择有意义**。
+4. **小模型不适配 Ink 语法**：提示词是按 `gemma-4-e2b` 这类小模型调的，靠严格 JSON 才稳定。
+   Ink 缩进敏感的 weave（`*` vs `+`、gather、`->` vs `->>`、`{}` 嵌套）对小模型不友好，
+   容易产出"像对但语法错"的内容。派生出唯一安全做法：**不要让 LLM 写 Ink**，
+   继续让它写 JSON，由我们编译成 Ink。
+5. **逐行呈现模型要重做**：打字机/backlog/立绘/音效现在是**行级**事件；Ink 输出连续文本 + tag，
+   需自定换行/停顿/分段约定，否则立绘切换与音效时机全乱，手感退步。
+6. **迁移面广**：涉及 5 个提示词、`visual_novel.py` 的章节/选择/结局、`qa.py`、`audio.py` cue 映射、
+   `assets.py`、Twine 渲染器（`twine.py` + 自研 `MINIMAL_RUNTIME` 将废弃）、
+   `test_improvements.py` 的 10 项断言。粗估：导出+校验 1–2 天，
+   Godot 端替换 3–5 天且带不确定性。
+7. **产品取舍**：Ink ≠ Twine。现有 `.twee` 的卖点是"能用 Twine 编辑器继续改"；
+   换 Ink 后这条路径消失（换来 Inky 编辑器 + inkjs HTML），需与使用者确认而非纯技术决定。
+
+### 10.4 若将来要做：推荐路径
+
+```
+LLM → analysis.json → design.json → story.json (IR：现有契约，不变)
+                                      ├── Godot 渲染器（现有，零依赖）        ← 不动
+                                      ├── HTML 渲染器（现有 twee）→ 可选换 inkjs 播放器
+                                      └── ink_export.py → story.ink
+                                             ├── inklecate / inkjs 编译校验（开发期可选依赖）
+                                             └── 人类在 Inky 里改、试玩、评审
+```
+
+- Ink 只作**导出/评审格式**：拿到编译器校验与人工编辑体验，不背运行时依赖；
+- QA 继续跑在 JSON IR 上（结构化数据不退化）；
+- 映射先验证，将来要"反转"（Ink 当源码、JSON 当产物）时已有基础。
+
+### 10.5 触发"真正迁移"的条件（任一成立再考虑）
+
+- 开始需要**人手写/人改**剧情（Inky 的编辑体验显著优于 JSON）；
+- 明确需要 `LIST`（线索）、tunnel 复用、数值检定这类 JSON 表达不了的能力；
+- 明确需要同一故事跑 Unity / Web / Godot 多引擎；
+- 且能接受 §10.3 的 1–3 条代价（运行时依赖、tag 化元数据、QA 重写）。
+
+### 10.6 不迁 Ink 也能拿到的部分收益
+
+这两项与 Ink 解耦，可单独做（目前**未做**，仅记录）：
+
+- **集合型状态 `clues`**：在现有 `StoryState` 里加 `clues: set`，条件支持
+  `{"type": "clue", "key": "ledger"}`，配合 `design.secrets` 就能落地线索机制；
+- **场景复用**：给章节加 `reuse_scene: <id>` 引用共享场景行，避免同一地点重复写台词。
