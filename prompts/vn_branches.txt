@@ -1,7 +1,8 @@
 你是视觉小说剧情设计师。基于分支规划方案，为这个章节生成具体的对话内容和剧情走向。
 
 ## 目的
-根据已规划的分支方向，生成每个选择后的具体对话、旁白和剧情发展。
+根据已规划的分支方向，生成每个选择后的具体对话、旁白和剧情发展，
+并为**之前章节留下的选择**写出本章节的回响片段（conditional_lines）。
 
 ## 输入信息
 
@@ -23,32 +24,57 @@
 ### 人物关系
 {relationships}
 
+### 可用状态变量（**只能使用这些名字，不得自创**）
+{state_vars}
+
+### 之前章节的选择与待回响内容
+{game_state}
+
+## 行类型（line.type）
+- `narration`：旁白（speaker 固定为 narrator）
+- `dialogue`：角色台词（speaker 必须是本事件在场角色）
+- `aside`：主角内心独白（speaker 为主角名，斜体显示）
+- `stage`：舞台指示（表情/动作/镜头，speaker 为 narrator，灰字显示）
+（可省略 type，缺省按 speaker 是否为 narrator 推断）
+
 ## 输出格式（严格JSON，不要输出任何其他内容）
 
 ```json
 {{
   "chapter_lines": [
-    {{"speaker": "narrator", "text": "章节开头旁白（渲染氛围，引入本章核心情境）"}},
-    {{"speaker": "角色名", "text": "角色台词（符合当前情境）"}}
+    {{"type": "narration", "speaker": "narrator", "text": "章节开头旁白（渲染氛围，引入本章核心情境）"}},
+    {{"type": "dialogue", "speaker": "角色名", "text": "角色台词（符合当前情境）"}},
+    {{"type": "stage", "speaker": "narrator", "text": "舞台指示（如：掌柜把铜钱推回柜台）"}}
   ],
   "choice_point": {{
     "narrator_intro": "选择前的旁白铺垫（制造选择的紧张感）",
     "inner_thought": "主角的内心独白（体现选择的两难）"
   }},
+  "conditional_lines": [
+    {{
+      "condition": {{"type": "flag", "key": "已声明的flag名", "value": true}},
+      "note": "这段回响对应哪个早期选择",
+      "lines": [
+        {{"type": "narration", "speaker": "narrator", "text": "因为玩家之前的选择，本章出现的不同内容"}},
+        {{"type": "dialogue", "speaker": "角色名", "text": "受早期选择影响的台词"}}
+      ]
+    }}
+  ],
   "branches": [
     {{
       "id": "branch_a（与branch_planning中的id对应）",
       "branch_name": "分支的叙事标签（用于内部追踪）",
       "play_lines": [
-        {{"speaker": "narrator", "text": "选择后的旁白（体现这个选择导致的即时后果）"}},
-        {{"speaker": "角色名", "text": "角色台词（符合该分支的情感基调）"}},
-        {{"speaker": "narrator", "text": "剧情发展描述（展示这个选择如何改变走向）"}},
-        {{"speaker": "角色名", "text": "进一步的角色互动"}},
-        {{"speaker": "narrator", "text": "章节结尾（为下一个事件做铺垫）"}}
+        {{"type": "narration", "speaker": "narrator", "text": "选择后的旁白（体现这个选择导致的即时后果）"}},
+        {{"type": "dialogue", "speaker": "角色名", "text": "角色台词（符合该分支的情感基调）"}},
+        {{"type": "narration", "speaker": "narrator", "text": "剧情发展描述（展示这个选择如何改变走向）"}},
+        {{"type": "dialogue", "speaker": "角色名", "text": "进一步的角色互动"}},
+        {{"type": "narration", "speaker": "narrator", "text": "章节结尾（为下一个事件做铺垫）"}}
       ],
       "consequences": {{
-        "flags": {{"flag_name（英文蛇形命名）": true}},
-        "relationship_changes": {{"角色A_角色B": 1}}
+        "flags": {{"已声明的flag名": true}},
+        "stats": {{"已声明的stat名": -1}},
+        "relationship_changes": {{"已声明的关系key": 1}}
       }},
       "ending_hint": "good",
       "plot_impact": "这个选择对整体剧情的具体影响（一句话）"
@@ -57,10 +83,7 @@
       "id": "branch_b",
       "branch_name": "...",
       "play_lines": [...],
-      "consequences": {{
-        "flags": {{}},
-        "relationship_changes": {{}}
-      }},
+      "consequences": {{"flags": {{}}, "stats": {{}}, "relationship_changes": {{}}}},
       "ending_hint": "bad",
       "plot_impact": "..."
     }},
@@ -68,10 +91,7 @@
       "id": "branch_c",
       "branch_name": "...",
       "play_lines": [...],
-      "consequences": {{
-        "flags": {{}},
-        "relationship_changes": {{}}
-      }},
+      "consequences": {{"flags": {{}}, "stats": {{}}, "relationship_changes": {{}}}},
       "ending_hint": "normal",
       "plot_impact": "..."
     }}
@@ -95,15 +115,21 @@
 6. **角色互动不同**：不同分支中，角色之间的互动方式应该不同
 
 ### 角色一致性
-7. **speaker必须存在**：branch_lines中speaker为角色名时，必须来自当前事件的涉及角色列表。speaker为"narrator"表示旁白。
+7. **speaker必须存在**：speaker为角色名时，必须来自当前事件的涉及角色列表。speaker为"narrator"表示旁白。
 8. **台词符合角色**：角色台词必须符合该角色的性格特征，不能是万能套话。
+9. **禁止伪台词**：绝对不要把角色的"目标/背景/设定"描述当成台词（例如「在困境中寻求生存」这种第三人称说明不能出现在引号里）。
 
 ### 选择影响（真正影响情节）
-9. **plot_impact必须具体**：每个分支的plot_impact必须说明这个选择如何改变后续剧情，不能是空泛的描述。
-10. **ending_hint必须有意义**：至少一个选择的ending_hint为"good"，至少一个为"bad"（如果只有2个选择则一个good一个bad）。
-11. **consequences必须有内容**：每个分支的consequences中的flags或relationship_changes至少有一个非空。
+10. **plot_impact必须具体**：每个分支的plot_impact必须说明这个选择如何改变后续剧情，不能是空泛的描述。
+11. **ending_hint必须有意义**：至少一个选择的ending_hint为"good"，至少一个为"bad"（如果只有2个选择则一个good一个bad）。
+12. **consequences必须有内容**：每个分支的consequences中 flags / stats / relationship_changes 至少有一个非空，且只能使用"可用状态变量"里的名字。
+
+### 回响（conditional_lines）
+13. **只回应早期选择**：conditional_lines 只用于回应"之前章节的选择与待回响内容"里列出的选择；没有可回应的内容时返回空数组。
+14. **条件合法**：condition 只能引用"可用状态变量"里声明的 flag / stat / relation；格式见示例。
+15. **数量**：最多2个条件块，每块1-3行；回响要自然融入本章，不要生硬复述。
 
 ### 格式要求
-12. **选择文本**：使用branch_planning中提供的choice_texts，不要自行生成。
-13. **纯JSON**：只输出JSON对象，不要输出markdown代码块标记、不要输出解释文字。
-14. **text长度**：play_lines中的text不超过80个中文字符。超长的行将被截断。
+16. **选择文本**：使用branch_planning中提供的choice_texts，不要自行生成。
+17. **纯JSON**：只输出JSON对象，不要输出markdown代码块标记、不要输出解释文字。
+18. **text长度**：play_lines中的text不超过80个中文字符。超长的行将被截断。

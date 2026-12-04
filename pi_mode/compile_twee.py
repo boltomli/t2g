@@ -49,7 +49,21 @@ function set(name, value) {
     obj = obj[parts[i]];
   }
   obj[parts[parts.length-1]] = value;
+  // 顶层变量同时挂到 window，使 [if good_count >= 2] 这类裸标识符条件可求值
+  if (parts.length === 1) {
+    try { window[name] = value; } catch (e) {}
+  }
 }
+
+function add(name, delta) {
+  const cur = get(name);
+  set(name, (typeof cur === 'number' ? cur : 0) + delta);
+}
+
+// 供链接 setter（[[文本->目标][set('flag', true)]]）使用
+window.set = set;
+window.add = add;
+window.get = get;
 
 // ── Passage parsing ──
 function parsePassage(source) {
@@ -93,7 +107,8 @@ function parsePassage(source) {
   }
 
   // Split body into blocks (text and modifiers)
-  const modifierPattern = /^\[([^[].+[^\\]])\]$/gm;
+  // 块级修饰符必须独占一行：[if cond] / [unless cond] / [else] / [/if] / [/]
+  const modifierPattern = /^[ \t]*\[(\/?(?:if|unless|else)\b[^\]]*)\][ \t]*$/gm;
   let match, lastIndex = 0;
   const rawBlocks = [];
 
@@ -109,8 +124,10 @@ function parsePassage(source) {
   }
 
   // Process modifiers and build final blocks
-  let conditionStack = []; // stack of {active, wasTrue} for nested [if]/[/if]
-  let conditionState = null; // current condition result (true/false/null)
+  let conditionStack = []; // stack of {active} for nested [if]/[/if]
+
+  // 有效状态 = 整栈全部为真（嵌套在假块里的真条件不得泄漏出文本）
+  const effective = () => conditionStack.every(c => c.active);
 
   rawBlocks.forEach(block => {
     if (block.type === 'modifier') {
@@ -118,7 +135,6 @@ function parsePassage(source) {
       // Closing tag [/if] [/unless] [/]
       if (mod === '/if' || mod === '/unless' || mod === '/') {
         conditionStack.pop();
-        conditionState = conditionStack.length > 0 ? conditionStack[conditionStack.length - 1].active : null;
         return;
       }
       const ifMatch = mod.match(/^if\s+(.+)$/);
@@ -127,24 +143,20 @@ function parsePassage(source) {
 
       if (elseMatch) {
         if (conditionStack.length > 0) {
-          const top = conditionStack[conditionStack.length - 1];
-          top.active = !top.active;
-          conditionState = top.active;
+          conditionStack[conditionStack.length - 1].active = !conditionStack[conditionStack.length - 1].active;
         }
       } else if (ifMatch) {
         let result = false;
         try { result = new Function('return ' + ifMatch[1])(); } catch(e) {}
-        conditionStack.push({ active: result, wasTrue: result });
-        conditionState = result;
+        conditionStack.push({ active: !!result });
       } else if (unlessMatch) {
         let result = false;
         try { result = new Function('return ' + unlessMatch[1])(); } catch(e) {}
-        conditionStack.push({ active: !result, wasTrue: !result });
-        conditionState = !result;
+        conditionStack.push({ active: !result });
       }
     } else {
-      // Text block: render only if condition is true (or no condition)
-      if (conditionState === false) return;
+      // Text block: render only if every enclosing condition is true
+      if (!effective()) return;
       if (block.content.trim()) {
         result.blocks.push({ type: 'text', content: processInlineModifiers(block.content) });
       }
@@ -171,6 +183,53 @@ function processInlineModifiers(text) {
 }
 
 // ── Markdown-like rendering ──
+function splitLink(inner) {
+  if (inner.indexOf('->') !== -1) {
+    const parts = inner.split('->');
+    return { label: parts[0].trim(), target: parts.slice(1).join('->').trim() };
+  }
+  const t = inner.trim();
+  return { label: t, target: t };
+}
+
+// 链接解析：支持 [[文本->目标]] 与 [[文本->目标][set('flag', true); add('stat', 1)]]
+// 用扫描而非正则：内部 setter 的 ] 与终止符 ]] 容易混淆
+function renderLinks(text) {
+  let out = '';
+  let i = 0;
+  while (true) {
+    const start = text.indexOf('[[', i);
+    if (start === -1) { out += text.slice(i); break; }
+    const nextStart = text.indexOf('[[', start + 2);
+    const limit = nextStart === -1 ? text.length : nextStart;
+    const end = text.lastIndexOf(']]', limit);
+    if (end === -1 || end <= start + 2) {
+      out += text.slice(i, start + 2);
+      i = start + 2;
+      continue;
+    }
+    out += text.slice(i, start);
+    let inner = text.slice(start + 2, end);
+    let setter = '';
+    // 目标名不会包含 ']['，出现即是 setter 分隔符
+    const mark = inner.lastIndexOf('][');
+    if (mark !== -1) {
+      setter = inner.slice(mark + 2).trim();
+      if (setter.endsWith(']')) setter = setter.slice(0, -1).trim();
+      inner = inner.slice(0, mark);
+    }
+    const link = splitLink(inner);
+    let setAttr = '';
+    if (setter) {
+      const safe = setter.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      setAttr = ' data-cb-set="' + safe + '"';
+    }
+    out += '<a href="javascript:void(0)" data-cb-go="' + link.target + '"' + setAttr + '>' + link.label + '</a>';
+    i = end + 2;
+  }
+  return out;
+}
+
 function renderText(text) {
   if (!text) return '';
   // Variable interpolation: {varname}
@@ -189,18 +248,8 @@ function renderText(text) {
     try { return new Function('return ' + expr)(); } catch(e) {}
     return match;
   });
-  // Links: [[text->passage]] or [[passage]]
-  text = text.replace(/\[\[([^\]]+?)\]\]/g, (match, inner) => {
-    let label, target;
-    if (inner.indexOf('->') !== -1) {
-      const parts = inner.split('->');
-      label = parts[0].trim();
-      target = parts.slice(1).join('->').trim();
-    } else {
-      label = target = inner.trim();
-    }
-    return '<a href="javascript:void(0)" data-cb-go="' + target + '">' + label + '</a>';
-  });
+  // 链接：[[文本->目标]] / [[文本->目标][set('flag', true); add('stat', 1)]]
+  text = renderLinks(text);
   // Blockquote (fork): lines starting with >
   text = text.replace(/^>\s*(.+)$/gm, '<div class="fork">$1</div>');
   // Headings
@@ -244,6 +293,10 @@ function go(passageName) {
   article.querySelectorAll('a[data-cb-go]').forEach(a => {
     a.addEventListener('click', function(e) {
       e.preventDefault();
+      const setter = this.getAttribute('data-cb-set');
+      if (setter) {
+        try { new Function(setter)(); } catch (err) { console.error('setter failed:', setter, err); }
+      }
       go(this.getAttribute('data-cb-go'));
     });
   });
@@ -255,7 +308,10 @@ function go(passageName) {
 function restart() {
   trail.length = 0;
   // Re-init state
-  Object.keys(state).forEach(k => delete state[k]);
+  Object.keys(state).forEach(k => {
+    delete state[k];
+    try { delete window[k]; } catch (e) {}
+  });
   // Set defaults from first passage
   const startEl = document.querySelector('tw-passage[name="Start"]');
   if (startEl) parsePassage(startEl.getAttribute('data-source') || '');

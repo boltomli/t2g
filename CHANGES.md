@@ -1,5 +1,55 @@
 # 更新日志
 
+## 2026-07-06 状态契约 + 真实分支/结局 + 音频首版
+
+设计与评估见 `docs/IMPROVEMENTS.md`。
+
+### 新增
+
+- **状态契约 `pi_mode/story_state.py`**：状态变量先声明后使用
+  - `StoryState` 从大纲的 `state_vars` + 分析的角色/关系构建 flags / stats / relations 表
+  - 选择后果与条件表达式统一校验：未声明的 flag、虚构的关系 key（如 `角色_society`）、
+    非法条件一律**丢弃并告警**，写入 `data/state.json`，不再静默计入结局
+  - 关系 key 方向自动归一（`掌柜_孔乙己` → `孔乙己_掌柜`）
+- **结局数据驱动**：`endings.json` 现在带 `trigger` + `priority` + `default`
+  - 支持 flag / flag_count / stat / relation / hint_count / min_chapters 及 and/or 组合
+  - `prompts/endings.txt`（新增）让 LLM 按主题与结局锚点写结局场景与达成条件
+- **条件回响 `conditional_lines`**：早期选择在后续章节被看见
+  - `branch_planning.txt` 为每个分支写 `payoff`，生成器累积"待回响"清单传给下一章
+  - `vn_branches.txt` 产出条件回响行，运行时按状态插入章节
+- **音频内容包计划 `pi_mode/audio.py`**（参考 [mrt-toolkit](https://github.com/boltomli/mrt-toolkit)）
+  - story.json → 章节情绪/阶段聚类 → `audio/plan.json`（mrt2_small 批量计划）+ `data/audio.json`（运行时 cues）+ `audio/README.md`（生产步骤）
+  - VN 运行时新增 `scripts/audio_manager.gd`：bed 交叉淡化 + stinger + 程序化合成 SFX（不需素材），
+    三级兜底（目标 bed → fallback bed → 静音），**无音频文件时静默运行**
+- **测试 `test_improvements.py`**：状态契约、条件校验、VN 产物结构、Twine setter/结局路由、编译运行时、音频计划
+
+### 修复（缺陷级）
+
+- **选项文本丢失**：按钮文字改用规划阶段的 `choice_texts.short_text`，副标题改用 `hint_text`，
+  不再把内部标签 `branch_name` 当选项、把 `plot_impact` 当副标题剧透
+- **`game_state` 不累积**：分支规划提示词里的"之前的选择"现在真的会累积并传入
+- **伪台词**：删除把角色 `goal`/`background` 当台词的兜底；无 LLM 时章节退化为旁白（宁可少也不要假）
+- **过拟合单一语料**：删除《骆驼祥子》专用的台词模板、选项模板与运行时硬编码 flag 名单
+- **知识碎片越界**：解锁章节按实际章节数分配，不再指向不存在的 `chapter_14/21`
+- **`ending_title` 文案不显示**：模板字符串转义导致 `{text}` 未替换，结局标题从未显示
+- **运行时死代码与噪音**：移除 14 处调试 `print`、未调用的 `_check_endings`/`_show_feedback`（改为真正调用）
+- **Twine 分支与结局完全失效**：
+  - 运行时新增链接 setter：`[[文本->目标][set('flag', true); add('stat', 1)]]`，选择真正写入状态
+  - 新增 `Ending_Router`：按 `good_count`/`bad_count` 条件分流到三个结局，不再显示永远为 0 的占位
+  - 修复块级 `[if]`/`[else]` 正则（原本从不匹配）与嵌套条件泄漏（外层为假时内层文本仍会渲染）
+  - 章节支持 `echoes` → `[if flag]` 的条件回响
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| Python 回归 | 35/35、13/13、6/6 通过 |
+| VN 产物在 Godot 4.7 headless 运行 | 脚本无解析错误；选择后 `face -1 / kept_job=true`；第二章出现条件回响；结局按 trigger 命中 |
+| Twine 编译产物逐步走完四章 | 4 次坚守 → 希望结局；4 次退让 → 堕落结局 |
+| 无音频素材启动 | 静默运行，无报错 |
+
+---
+
 ## 2026-07-05 叙事系统升级
 
 ### 新增

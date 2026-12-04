@@ -1,0 +1,63 @@
+你是视觉小说结局作家。基于故事大纲与状态变量，为每个结局写出结局场景和达成条件。
+
+## 输入信息
+
+### 故事大纲
+{outline}
+
+### 世界观
+{world}
+
+### 角色
+{characters}
+
+### 可用状态变量（**只能使用这些名字，不得自创**）
+{state_vars}
+
+## 输出格式（严格JSON，不要输出任何其他内容）
+
+```json
+{{
+  "endings": [
+    {{
+      "id": "good",
+      "title": "结局标题（4-8字，具体，不要用"希望结局"这种通用名）",
+      "summary": "一句话概括这个结局里主角的命运",
+      "lines": [
+        {{"type": "narration", "speaker": "narrator", "text": "结局场景描写"}},
+        {{"type": "dialogue", "speaker": "角色名", "text": "台词"}},
+        {{"type": "narration", "speaker": "narrator", "text": "主角命运的收束"}}
+      ],
+      "trigger": {{
+        "type": "and",
+        "conditions": [
+          {{"type": "stat", "key": "已声明的stat名", "op": ">=", "value": 2}},
+          {{"type": "flag", "key": "已声明的flag名", "value": true}}
+        ]
+      }}
+    }},
+    {{
+      "id": "bad",
+      "title": "...",
+      "summary": "...",
+      "lines": [...],
+      "trigger": {{"type": "or", "conditions": [...]}}
+    }},
+    {{
+      "id": "normal",
+      "title": "...",
+      "summary": "...",
+      "lines": [...]
+    }}
+  ]
+}}
+```
+
+## 规则
+1. 只输出JSON，不要其他文字
+2. 必须包含 good / bad / normal 三个结局（id 固定）
+3. 每个结局 5-8 行；必须有具体角色、具体场景、呼应主题
+4. **禁止通用套话**：不要写"也许明天会更好""一切都结束了""看到了曙光"这类放之四海皆准的句子
+5. trigger 只能引用"可用状态变量"里声明的名字；条件类型仅限 flag / stat / relation / flag_count
+6. good 与 bad 的 trigger 必须互斥（不会同时成立）；normal 结局不写 trigger（作为默认结局）
+7. 结局要落在原文的结局走向与主题上，不要强行大团圆

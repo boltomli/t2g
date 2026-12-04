@@ -26,6 +26,9 @@
 ### 下一个事件
 {next_event}
 
+### 可用状态变量（**只能使用这些名字，不得自创**）
+{state_vars}
+
 ### 当前游戏状态（之前的选择累积）
 {game_state}
 
@@ -40,11 +43,15 @@
       "direction": "这个分支的整体走向描述",
       "emotional_tone": "情感基调（如：坚定、犹豫、绝望、希望）",
       "key_action": "玩家选择的核心动作是什么（如：反抗、妥协、逃避）",
+      "gain": "这个选择能获得什么",
+      "cost": "这个选择要付出什么代价",
+      "reversible": true,
       "plot_consequence": "这个选择对后续剧情的具体影响（会改变什么）",
       "character_impact": {{
         "角色名": "这个选择如何影响该角色"
       }},
       "leads_to": "这个分支会导致什么结果（与下一个事件如何衔接）",
+      "payoff": "这个选择的后果会在后续哪一章、以什么形式回响（具体，可执行）",
       "ending_bias": "这个选择偏向哪种结局（good/normal/bad/neutral）"
     }},
     {{
@@ -52,9 +59,13 @@
       "direction": "...",
       "emotional_tone": "...",
       "key_action": "...",
+      "gain": "...",
+      "cost": "...",
+      "reversible": true,
       "plot_consequence": "...",
       "character_impact": {{}},
       "leads_to": "...",
+      "payoff": "...",
       "ending_bias": "..."
     }},
     {{
@@ -62,17 +73,21 @@
       "direction": "...",
       "emotional_tone": "...",
       "key_action": "...",
+      "gain": "...",
+      "cost": "...",
+      "reversible": false,
       "plot_consequence": "...",
       "character_impact": {{}},
       "leads_to": "...",
+      "payoff": "...",
       "ending_bias": "..."
     }}
   ],
   "choice_texts": [
     {{
       "id": "branch_a",
-      "short_text": "选择的简短标签（6-10字）",
-      "hint_text": "选择的内心独白或暗示（15-25字）"
+      "short_text": "选择的简短标签（6-10字，玩家动词短语）",
+      "hint_text": "选择的内心独白或暗示（15-25字，不要剧透后果）"
     }},
     {{
       "id": "branch_b",
@@ -87,15 +102,18 @@
   ],
   "state_changes": {{
     "branch_a": {{
-      "flags": {{"flag_name": true}},
-      "relationship_changes": {{"角色A_角色B": 1}}
+      "flags": {{"已声明的flag名": true}},
+      "stats": {{"已声明的stat名": -1}},
+      "relationship_changes": {{"已声明的关系key": 1}}
     }},
     "branch_b": {{
       "flags": {{}},
+      "stats": {{}},
       "relationship_changes": {{}}
     }},
     "branch_c": {{
       "flags": {{}},
+      "stats": {{}},
       "relationship_changes": {{}}
     }}
   }}
@@ -111,7 +129,10 @@
 3. **有意义**：每个选择必须对后续剧情产生实际影响
    - plot_consequence 必须具体说明改变了什么
    - leads_to 必须说明如何与下一个事件衔接
-4. **情感差异**：每个分支的情感基调必须不同
-5. **结局导向**：不同选择应该对最终结局产生不同倾向
-6. **角色影响**：每个选择应该对涉及的角色产生不同影响
-7. **纯JSON**：只输出JSON对象，不要输出任何其他内容
+4. **代价而非善恶**：每个分支都要写清 gain 与 cost；不要出现"明显正确 vs 明显错误"的选项
+5. **情感差异**：每个分支的情感基调必须不同
+6. **结局导向**：不同选择应该对最终结局产生不同倾向
+7. **角色影响**：每个选择应该对涉及的角色产生不同影响
+8. **状态合法**：state_changes 只能使用"可用状态变量"里列出的名字；宁可少写，也不要自创名字
+9. **回响**：payoff 必须说明这个选择在后面如何被看见（哪一章、什么形式），后续章节会据此写 conditional_lines
+10. **纯JSON**：只输出JSON对象，不要输出任何其他内容

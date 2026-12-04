@@ -15,17 +15,41 @@
 | 模块 | 职责 |
 |------|------|
 | `pi_mode/analyze.py` | 文本分块、LLM分析、缓存、合并 |
-| `pi_mode/generators/twine.py` | Twine/Chapbook 交互式故事生成 |
-| `pi_mode/generators/visual_novel.py` | Godot 视觉小说项目生成 |
+| `pi_mode/story_state.py` | 状态契约：状态变量声明/校验/归一、条件表达式 |
+| `pi_mode/audio.py` | 音频内容包计划（mrt-toolkit `plan.json` + 运行时 `cues.json`） |
+| `pi_mode/generators/twine.py` | Twine/Chapbook 交互式故事生成（真实状态 + 结局路由） |
+| `pi_mode/generators/visual_novel.py` | Godot 视觉小说项目生成（数据驱动结局 / 条件回响 / 音频层） |
 | `pi_mode/generate.py` | 游戏生成统一入口 |
-| `pi_mode/compile_twee.py` | .twee 编译为自包含 HTML |
+| `pi_mode/compile_twee.py` | .twee 编译为自包含 HTML（支持链接 setter 与 `[if]` 条件） |
 
 LLM 接口为 OpenAI 兼容 API，默认连接 LM Studio (`localhost:1234`)，配置见 `.env`。
+
+### 状态与分支
+
+选择不再只是计数器：每个选择的后果写入**先声明后使用**的状态变量
+（`flags` / `stats` / `relations`），后结章节可按条件插入回响行，结局由
+`trigger` + `priority` 数据驱动。设计与路线见 **[改进方案](docs/IMPROVEMENTS.md)**。
+
+### 音频（可选）
+
+生成时会产出 `audio/plan.json`（[mrt-toolkit](https://github.com/boltomli/mrt-toolkit)
+批量计划）与 `data/audio.json`（运行时映射）。没有音频文件时游戏静默运行，
+不报错；生成步骤见 `audio/README.md`。
+
+## 测试
+
+```bash
+python test_system.py                 # 环境与基础组件
+python test_shared_and_generators.py  # 共享模块与生成器
+python test_vn_generator.py           # 视觉小说三阶段流程
+python test_improvements.py           # 状态契约 / Twine setter / 音频计划
+```
 
 ## 文档
 
 - **[快速开始](QUICKSTART.md)** — 三种使用方式的详细步骤
 - **[架构设计](ARCHITECTURE.md)** — 系统组件、数据流、技术栈详解
+- **[改进方案](docs/IMPROVEMENTS.md)** — 现状评估、状态契约、改进路线、音频方案
 - **[提示词](PROMPTS.md)** — LLM 提示词模板说明
 - **[Pi Mode](pi_mode/README.md)** — Python 脚本模式详解
 
@@ -38,7 +62,10 @@ LLM 接口为 OpenAI 兼容 API，默认连接 LM Studio (`localhost:1234`)，�
 │   ├── analyze.py           # 文本分析
 │   ├── generate.py          # 生成入口
 │   ├── compile_twee.py      # Twee→HTML 编译
+│   ├── story_state.py       # 状态契约（flags/stats/relations + 条件）
+│   ├── audio.py             # 音频内容包计划（mrt-toolkit）
 │   └── generators/          # 游戏生成器
+├── docs/IMPROVEMENTS.md     # 改进方案（游戏设计重点）
 ├── godot_project/           # Godot 桌面应用
 ├── prompts/                 # LLM 提示词模板
 ├── examples/                # 示例文本

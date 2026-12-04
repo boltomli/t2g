@@ -1,0 +1,75 @@
+/* Text2Game Twine Story Styles */
+body {
+  background: #1a1a2e;
+  color: #e0e0e0;
+}
+
+#page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* 段落标题 */
+.passage h1, .passage h2 {
+  color: #e8d4b4;
+  border-bottom: 1px solid #333;
+  padding-bottom: 0.5rem;
+}
+
+/* 链接样式 */
+a {
+  color: #b4d4e8;
+  text-decoration: none;
+  border-bottom: 1px dotted #b4d4e8;
+  transition: all 0.2s;
+}
+a:hover {
+  color: #e8b4b8;
+  border-bottom-color: #e8b4b8;
+}
+
+/* Fork 选项 */
+.fork a {
+  display: block;
+  padding: 0.8rem 1.2rem;
+  margin: 0.5rem 0;
+  background: rgba(180, 212, 232, 0.08);
+  border: 1px solid rgba(180, 212, 232, 0.2);
+  border-radius: 6px;
+  border-bottom: none;
+  transition: all 0.25s;
+}
+.fork a:hover {
+  background: rgba(180, 212, 232, 0.15);
+  border-color: rgba(180, 212, 232, 0.4);
+  transform: translateX(4px);
+}
+
+/* 角色名着色 */
+.speaker-narrator { color: #999; font-style: italic; }
+.speaker-character { color: #e8b4b8; font-weight: bold; }
+
+/* 章节分隔 */
+hr {
+  border: none;
+  border-top: 1px solid #333;
+  margin: 2rem 0;
+}
+
+/* 结局标题 */
+.ending-title {
+  text-align: center;
+  font-size: 1.5rem;
+  color: #e8d4b4;
+  margin: 2rem 0;
+}
+
+/* 知识碎片 */
+.knowledge-box {
+  background: rgba(232, 212, 180, 0.08);
+  border-left: 3px solid #e8d4b4;
+  padding: 1rem;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}

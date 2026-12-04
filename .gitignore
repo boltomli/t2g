@@ -39,5 +39,6 @@ Thumbs.db
 *.log
 
 .cache/
+.verify/
 .mimocode/
 *.json

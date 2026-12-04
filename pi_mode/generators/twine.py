@@ -18,6 +18,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 # 导入共享基础模块
 from pi_mode.generators.base import BaseGenerator, LLMClient
+from pi_mode.story_state import StoryState
 
 
 class TwineGenerator(BaseGenerator):
@@ -114,17 +115,17 @@ class TwineGenerator(BaseGenerator):
 
         story = {
             "title": str,
-            "config": {...},        # 页面配置
-            "stylesheet": str,      # 自定义 CSS
-            "javascript": str,      # 自定义 JS
-            "passages": [
-                {
-                    "name": str,         # 段落名
-                    "tags": [str],       # 标签
-                    "source": str,       # Twee 源码
-                }
-            ]
+            "config": {...},
+            "stylesheet": str,
+            "javascript": str,
+            "state_init": {...},   # Start 段落的状态初值（flags / stats）
+            "passages": [{name, tags, source}],
         }
+
+        分支与结局全部由**真实状态**驱动：
+        - 选择的链接带 setter：[[文本->目标][set('flag', true); add('stat', 1)]]
+        - 末章进入 Ending_Router，按条件分流到对应结局
+        - 结局条件用 JS 表达式（运行时 new Function 求值）
         """
         world = analysis.get("world", {})
         events = analysis.get("events", [])
@@ -132,41 +133,67 @@ class TwineGenerator(BaseGenerator):
         relationships = analysis.get("relationships", [])
         themes = analysis.get("themes", [])
         atmosphere = analysis.get("atmosphere", "")
+        outline = analysis.get("outline") or {}
 
-        passages = []
+        state = StoryState.from_analysis(analysis, outline)
+        self.state = state
 
-        # ── 配置段落 ──
+        passages: List[Dict] = []
+
         config = self._build_config(world)
         stylesheet = self._build_stylesheet()
         javascript = self._build_javascript(characters)
 
+        state_init = self._build_state_init(state)
+
         # ── Start（序章） ──
-        passages.append(self._build_start_passage(world, characters, atmosphere))
+        passages.append(self._build_start_passage(world, characters, atmosphere, state_init))
 
         # ── 章节段落 ──
+        introduced_flags: List[str] = []
         for i, event in enumerate(events):
             prev_event = events[i - 1] if i > 0 else None
             next_event = events[i + 1] if i < len(events) - 1 else None
             chapter = self._build_chapter_passage(
                 event, i, events, world, characters,
                 conflicts, relationships, themes, atmosphere,
-                prev_event, next_event, use_llm
+                prev_event, next_event, use_llm, state, introduced_flags,
             )
             passages.append(chapter)
+            for ch in chapter.get("_choices", []):
+                introduced_flags.extend(ch.get("flags", []))
 
-        # ── 结局段落 ──
-        passages.extend(self._build_ending_passages(analysis, characters))
+        # ── 结局路由 + 结局段落 ──
+        passages.extend(self._build_ending_passages(analysis, characters, state, outline, len(events)))
 
         # ── 知识碎片段落（可选） ──
         passages.extend(self._build_knowledge_passages(analysis, characters))
+
+        # 清理内部字段
+        for p in passages:
+            p.pop("_choices", None)
 
         return {
             "title": world.get("name", "Twine 故事"),
             "config": config,
             "stylesheet": stylesheet,
             "javascript": javascript,
+            "state_init": state_init,
             "passages": passages,
         }
+
+    @staticmethod
+    def _build_state_init(state: StoryState) -> Dict[str, int]:
+        """Start 段落里声明的状态初值（Chapbook 变量区）。"""
+        init: Dict[str, int] = {}
+        for name in state.flags:
+            init[name] = 0
+        for name, meta in state.stats.items():
+            init[name] = int(meta.get("initial", 0))
+        # 结局判定用的聚合变量
+        init.setdefault("good_count", 0)
+        init.setdefault("bad_count", 0)
+        return init
 
     def _build_config(self, world: Dict) -> Dict:
         """Chapbook 页面配置"""
@@ -181,110 +208,35 @@ class TwineGenerator(BaseGenerator):
         }
 
     def _build_stylesheet(self) -> str:
-        """自定义 CSS 样式"""
-        return """/* Text2Game Twine Story Styles */
-body {
-  background: #1a1a2e;
-  color: #e0e0e0;
-}
-
-#page {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 2rem;
-}
-
-/* 段落标题 */
-.passage h1, .passage h2 {
-  color: #e8d4b4;
-  border-bottom: 1px solid #333;
-  padding-bottom: 0.5rem;
-}
-
-/* 链接样式 */
-a {
-  color: #b4d4e8;
-  text-decoration: none;
-  border-bottom: 1px dotted #b4d4e8;
-  transition: all 0.2s;
-}
-a:hover {
-  color: #e8b4b8;
-  border-bottom-color: #e8b4b8;
-}
-
-/* Fork 选项 */
-.fork a {
-  display: block;
-  padding: 0.8rem 1.2rem;
-  margin: 0.5rem 0;
-  background: rgba(180, 212, 232, 0.08);
-  border: 1px solid rgba(180, 212, 232, 0.2);
-  border-radius: 6px;
-  border-bottom: none;
-  transition: all 0.25s;
-}
-.fork a:hover {
-  background: rgba(180, 212, 232, 0.15);
-  border-color: rgba(180, 212, 232, 0.4);
-  transform: translateX(4px);
-}
-
-/* 角色名着色 */
-.speaker-narrator { color: #999; font-style: italic; }
-.speaker-character { color: #e8b4b8; font-weight: bold; }
-
-/* 章节分隔 */
-hr {
-  border: none;
-  border-top: 1px solid #333;
-  margin: 2rem 0;
-}
-
-/* 结局标题 */
-.ending-title {
-  text-align: center;
-  font-size: 1.5rem;
-  color: #e8d4b4;
-  margin: 2rem 0;
-}
-
-/* 知识碎片 */
-.knowledge-box {
-  background: rgba(232, 212, 180, 0.08);
-  border-left: 3px solid #e8d4b4;
-  padding: 1rem;
-  margin: 1rem 0;
-  font-size: 0.9rem;
-}
-"""
+        css_path = Path(__file__).parent / "_twine_style.css"
+        if css_path.exists():
+            return css_path.read_text(encoding="utf-8")
+        return "/* Text2Game Twine Story Styles */\nbody { background: #1a1a2e; color: #e0e0e0; }"
 
     def _build_javascript(self, characters: Dict) -> str:
-        """自定义 JavaScript（角色颜色映射等）"""
         char_colors = {name: data["color"] for name, data in characters.items()}
         return f"""// Text2Game Twine Story JavaScript
-// 角色颜色映射
 window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
 """
 
     # ──────────────────────── 段落生成 ────────────────────────
 
     def _build_start_passage(self, world: Dict, characters: Dict,
-                              atmosphere: str) -> Dict:
-        """生成 :: Start 段落"""
-        lines = []
+                              atmosphere: str, state_init: Dict[str, int]) -> Dict:
+        """生成 :: Start 段落（含状态变量初始声明）"""
+        lines: List[str] = []
         lines.append("config:")
         lines.append("  page-transition: fade")
         lines.append("story.initialPassage: 'Start'")
+        for name, value in state_init.items():
+            lines.append(f"{name}: {value}")
         lines.append("--")
         lines.append("")
 
-        # 氛围渲染
         if atmosphere:
             lines.append(f"*{atmosphere}*")
             lines.append("")
 
-        # 世界观
         era = world.get("era", "")
         location = world.get("location", "")
         rules = world.get("rules", "")
@@ -306,11 +258,10 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             lines.append(desc)
             lines.append("")
 
-        # 角色介绍
         char_list = list(characters.values())
         if char_list:
             lines.append("**【人物】**")
-            for char in char_list[:6]:  # 最多显示6个
+            for char in char_list[:6]:
                 name = char["name"]
                 role = char["role"]
                 traits = "、".join(char["traits"][:3]) if char["traits"] else ""
@@ -322,18 +273,14 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                 lines.append(desc_line)
             lines.append("")
 
-        # 过渡
         lines.append("---")
         lines.append("")
         lines.append("*故事，从这里开始……*")
         lines.append("")
-        lines.append("[[开始冒险->Chapter_01]]")
+        first_chapter = "Chapter_01"
+        lines.append(f"[[开始->{first_chapter}]]")
 
-        return {
-            "name": "Start",
-            "tags": [],
-            "source": "\n".join(lines),
-        }
+        return {"name": "Start", "tags": [], "source": "\n".join(lines)}
 
     def _build_chapter_passage(self, event: Dict, event_idx: int,
                                 all_events: List[Dict], world: Dict,
@@ -342,166 +289,156 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                                 atmosphere: str,
                                 prev_event: Optional[Dict],
                                 next_event: Optional[Dict],
-                                use_llm: bool) -> Dict:
+                                use_llm: bool,
+                                state: StoryState,
+                                introduced_flags: List[str]) -> Dict:
         """生成章节段落"""
         order = event.get("order", event_idx + 1)
-        title = event.get("title", f"第{order}章")
-        desc = event.get("description", "")
-        event_chars = event.get("characters", [])
-        consequences = event.get("consequences", "")
 
-        # 尝试使用 LLM 生成分支内容
         llm_result = None
         if use_llm and self.llm and self.llm.check_available() and self._branch_prompt:
             llm_result = self._generate_branches_with_llm(
                 event, event_idx, all_events, world, characters,
-                conflicts, relationships, prev_event, next_event
+                conflicts, relationships, prev_event, next_event, introduced_flags,
             )
 
         if llm_result:
-            # 使用 LLM 生成的内容
-            return self._build_chapter_from_llm(llm_result, order, event_chars, all_events)
-        
-        # 回退到模板生成
+            return self._build_chapter_from_llm(
+                llm_result, order, event_idx, all_events, state, characters,
+            )
         return self._build_chapter_from_template(
             event, event_idx, all_events, world, characters,
-            conflicts, relationships, themes, atmosphere
+            conflicts, relationships, themes, atmosphere, state,
         )
 
-    def _build_chapter_from_llm(self, llm_result: Dict, order: int,
-                                event_chars: List[str],
-                                all_events: List[Dict]) -> Dict:
+    # 章节 → 下一段的跳转目标
+    def _next_passage(self, order: int, all_events: List[Dict]) -> str:
+        for event in all_events:
+            if event.get("order", 0) == order + 1:
+                return f"Chapter_{order + 1:02d}"
+        return "Ending_Router"
+
+    def _setter_for(self, choice: Dict) -> str:
+        """把选择的后果翻译成运行时可执行的 setter 表达式。"""
+        parts: List[str] = []
+        hint = choice.get("ending_bias") or choice.get("ending_hint") or "none"
+        if hint == "good":
+            parts.append("add('good_count', 1)")
+        elif hint == "bad":
+            parts.append("add('bad_count', 1)")
+
+        flag = choice.get("flag")
+        if flag:
+            parts.append(f"set('{flag}', true)")
+
+        for name, delta in (choice.get("stats") or {}).items():
+            parts.append(f"add('{name}', {int(delta)})")
+
+        return "; ".join(parts)
+
+    def _choice_link(self, label: str, target: str, setter: str) -> str:
+        if not setter:
+            return f"[[{label}->{target}]]"
+        return f"[[{label}->{target}][{setter}]]"
+
+    def _build_chapter_from_llm(self, llm_result: Dict, order: int, event_idx: int,
+                                all_events: List[Dict], state: StoryState,
+                                characters: Dict) -> Dict:
         """使用 LLM 结果构建章节"""
-        lines = []
-        
-        # 章节标题
+        lines: List[str] = []
+        target = self._next_passage(order, all_events)
+
         title = llm_result.get("title", f"第{order}章")
         lines.append(f"## {title}")
         lines.append("")
-        
-        # 叙事内容
+
         narrative = llm_result.get("narrative", "")
         if narrative:
             lines.append(narrative)
             lines.append("")
-        
-        # 选择
+
+        # 条件回响：回应之前章节的选择
+        for echo in llm_result.get("echoes", []):
+            flag = echo.get("flag", "")
+            text = echo.get("text", "")
+            if not flag or not text:
+                continue
+            lines.append(f"[if {flag} == 1]")
+            lines.append(text)
+            lines.append("[/if]")
+            lines.append("")
+
         choices = llm_result.get("choices", [])
+        lines.append("---")
+        lines.append("")
         if choices:
-            lines.append("---")
-            lines.append("")
             for choice in choices:
-                # 使用 _next_chapter_id 确保 target 有效
-                target = choice.get("target")
-                # 验证 target 是否存在
-                if not target or not self._chapter_exists(target, all_events):
-                    target = self._next_chapter_id(order, all_events)
-                text = choice.get("text", "继续")
-                lines.append(f"> [[{text}->{target}]]")
-            # 变量设置
-            lines.append("")
-            for choice in choices:
-                flag = choice.get("flag", "")
-                if flag:
-                    lines.append(f"[if {flag}]story.state.set('{flag}', true)[/]")
+                label = choice.get("text", "继续")
+                hint = choice.get("hint", "")
+                if hint:
+                    label = f"{label}"
+                setter = self._setter_for(choice)
+                lines.append(f"> {self._choice_link(label, target, setter)}")
+                if hint:
+                    lines.append(f"*{hint}*")
+                    lines.append("")
         else:
-            # 无选择
-            next_id = self._next_chapter_id(order, all_events)
-            lines.append("---")
-            lines.append("")
-            lines.append(f"[[继续->{next_id}]]")
-        
+            lines.append(f"[[继续->{target}]]")
+
+        choice_meta = [{"flags": [c["flag"]] if c.get("flag") else []} for c in choices]
+
         return {
             "name": f"Chapter_{order:02d}",
             "tags": ["chapter", "llm"],
             "source": "\n".join(lines),
+            "_choices": choice_meta,
         }
-
-    def _chapter_exists(self, chapter_id: str, all_events: List[Dict]) -> bool:
-        """检查章节是否存在"""
-        # 检查是否是有效的章节 ID
-        if chapter_id.startswith("Chapter_"):
-            try:
-                num = int(chapter_id.split("_")[1])
-                # 检查是否有对应的事件
-                for event in all_events:
-                    if event.get("order", 0) == num:
-                        return True
-                return False
-            except (IndexError, ValueError):
-                return False
-        # 非 Chapter 开头的（如 Ending）认为是有效的
-        return True
 
     def _build_chapter_from_template(self, event: Dict, event_idx: int,
                                      all_events: List[Dict], world: Dict,
                                      characters: Dict, conflicts: List[Dict],
                                      relationships: List[Dict], themes: List[str],
-                                     atmosphere: str) -> Dict:
-        """使用模板构建章节（回退模式）"""
+                                     atmosphere: str, state: StoryState) -> Dict:
+        """使用模板构建章节（回退模式）：只有旁白 + 选择，不伪造台词。"""
         order = event.get("order", event_idx + 1)
         title = event.get("title", f"第{order}章")
         desc = event.get("description", "")
         event_chars = event.get("characters", [])
         consequences = event.get("consequences", "")
+        target = self._next_passage(order, all_events)
 
-        lines = []
+        lines: List[str] = []
         lines.append(f"## {title}")
         lines.append("")
 
-        # 章节描述 → 段落
-        desc_paragraphs = self._split_into_paragraphs(desc)
-        for para in desc_paragraphs:
+        for para in self._split_into_paragraphs(desc):
             lines.append(para)
             lines.append("")
 
-        # 角色对话
-        char_map = {name: data for name, data in characters.items()}
-        shown = 0
-        for char_name in event_chars:
-            if shown >= 3:
-                break
-            char_data = char_map.get(char_name)
-            if char_data:
-                dialogue = self._generate_dialogue(char_data, event, shown)
-                if dialogue:
-                    lines.append(f"**{char_name}**：「{dialogue}」")
-                    lines.append("")
-                    shown += 1
+        if event_chars:
+            lines.append(f"*在场：{'、'.join(event_chars[:4])}*")
+            lines.append("")
 
-        # 后果过渡
         if consequences:
             lines.append(f"*{consequences}*")
             lines.append("")
 
-        # 生成选择（模板）
-        choices = self._generate_choices(
-            event, event_idx, all_events, conflicts,
-            relationships, characters, world
-        )
-
-        if choices:
-            lines.append("---")
-            lines.append("")
-            for choice in choices:
-                target = choice.get("target", self._next_chapter_id(order, all_events))
-                text = choice.get("text", "继续")
-                lines.append(f"> [[{text}->{target}]]")
-            lines.append("")
-            for choice in choices:
-                flag = choice.get("flag", "")
-                if flag:
-                    lines.append(f"[if {flag}]story.state.set('{flag}', true)[/]")
-        else:
-            next_id = self._next_chapter_id(order, all_events)
-            lines.append("---")
-            lines.append("")
-            lines.append(f"[[继续->{next_id}]]")
+        choices = self._generate_choices(event, event_idx, all_events,
+                                         conflicts, relationships, characters, state)
+        lines.append("---")
+        lines.append("")
+        for choice in choices:
+            setter = self._setter_for(choice)
+            lines.append(f"> {self._choice_link(choice['text'], target, setter)}")
+            if choice.get("hint"):
+                lines.append(f"*{choice['hint']}*")
+                lines.append("")
 
         return {
             "name": f"Chapter_{order:02d}",
             "tags": ["chapter"],
             "source": "\n".join(lines),
+            "_choices": [{"flags": [c["flag"]] if c.get("flag") else []} for c in choices],
         }
 
     def _generate_branches_with_llm(self, event: Dict, event_idx: int,
@@ -509,34 +446,30 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                                      characters: Dict, conflicts: List[Dict],
                                      relationships: List[Dict],
                                      prev_event: Optional[Dict],
-                                     next_event: Optional[Dict]) -> Optional[Dict]:
-        """
-        调用LLM为单个事件生成分支选择。
-        """
+                                     next_event: Optional[Dict],
+                                     introduced_flags: List[str]) -> Optional[Dict]:
+        """调用 LLM 为单个事件生成分支选择与条件回响。"""
         if not self.llm or not self.llm.check_available() or not self._branch_prompt:
             return None
 
-        # 构建上下文摘要（使用共享方法）
         event_chars = event.get("characters", [])
         chars_text, conflicts_text, rels_text = self._build_context_summary(
             event_chars, characters, conflicts, relationships
         )
 
-        prev_text = f"标题：{prev_event.get('title', '')}，描述：{prev_event.get('description', '')[:100]}" if prev_event else "无（这是第一个事件）"
-        next_text = f"标题：{next_event.get('title', '')}，描述：{next_event.get('description', '')[:100]}" if next_event else "无（这是最后一个事件）"
+        prev_text = (f"标题：{prev_event.get('title', '')}，描述：{prev_event.get('description', '')[:100]}"
+                     if prev_event else "无（这是第一个事件）")
+        next_text = (f"标题：{next_event.get('title', '')}，描述：{next_event.get('description', '')[:100]}"
+                     if next_event else "无（这是最后一个事件）")
+        flags_text = ", ".join(introduced_flags) if introduced_flags else "无（首章）"
 
-        # 检查缓存
-        cache_data = {
-            "event": event,
-            "prev_event": prev_event,
-            "next_event": next_event
-        }
-        cache_key = self.cache.get_cache_key(cache_data, prefix=f"twine_branch_{event_idx}")
+        cache_data = {"event": event, "prev_event": prev_event, "next_event": next_event,
+                      "flags": introduced_flags}
+        cache_key = self.cache.get_cache_key(cache_data, prefix=f"twine_branch_v2_{event_idx}")
         cached = self.cache.load_from_cache(cache_key)
         if cached:
             return cached
 
-        # 填充提示词模板
         prompt = self._branch_prompt.format(
             event=json.dumps(event, ensure_ascii=False, indent=2),
             characters_info=chars_text,
@@ -544,11 +477,12 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             relationships=rels_text,
             prev_event=prev_text,
             next_event=next_text,
+            available_flags=flags_text,
         )
 
         messages = [
             {"role": "system", "content": prompt},
-            {"role": "user", "content": f"请为事件「{event.get('title', '')}」生成互动故事的分支选择。"}
+            {"role": "user", "content": f"请为事件「{event.get('title', '')}」生成互动故事的分支选择。"},
         ]
 
         print(f"  [LLM] 生成分支: {event.get('title', f'event_{event_idx}')}")
@@ -557,127 +491,130 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
         for attempt in range(max_retries):
             if attempt > 0:
                 time.sleep(2 * attempt)
-
             try:
                 response = self.llm.chat_completion(messages)
             except Exception as e:
                 print(f"  [LLM] 请求异常: {e}")
                 continue
-
             if not response or not response.get("choices"):
                 continue
 
-            content = response["choices"][0]["message"]["content"]
-            parsed = self._parse_llm_json(content)
-
-            if not parsed or not isinstance(parsed, dict):
+            parsed = self._parse_llm_json(response["choices"][0]["message"]["content"])
+            if not isinstance(parsed, dict):
                 continue
 
-            # 验证结构
             choices = parsed.get("choices", [])
-            if isinstance(choices, list) and len(choices) >= 2:
-                print(f"  [LLM] OK 生成了 {len(choices)} 个选择")
-                # 保存到缓存
-                self.cache.save_to_cache(cache_key, parsed, preview=event.get("title", ""))
-                return parsed
+            if not isinstance(choices, list) or len(choices) < 2:
+                continue
+
+            valid_choices = []
+            for i, ch in enumerate(choices):
+                if not isinstance(ch, dict) or not ch.get("text"):
+                    continue
+                cid = str(ch.get("id") or f"ch{event_idx}_{i}")
+                flag = cid if not ch.get("flag") else str(ch["flag"])
+                # flag 名必须是合法 JS 标识符（会被直接写进 setter）
+                flag = re.sub(r"[^a-zA-Z0-9_]", "_", flag)
+                if not re.match(r"^[a-zA-Z_]", flag):
+                    flag = "f_" + flag
+                valid_choices.append({
+                    "id": cid,
+                    "text": str(ch["text"])[:16],
+                    "hint": str(ch.get("hint", ""))[:30],
+                    "flag": flag[:40],
+                    "ending_bias": ch.get("ending_bias", "none"),
+                    "stats": {},
+                })
+
+            if len(valid_choices) < 2:
+                continue
+
+            echoes = []
+            for echo in parsed.get("echoes", []) or []:
+                if not isinstance(echo, dict):
+                    continue
+                flag = re.sub(r"[^a-zA-Z0-9_]", "_", str(echo.get("flag", "")))
+                if flag not in introduced_flags:
+                    continue
+                text = str(echo.get("text", "")).strip()
+                if text:
+                    echoes.append({"flag": flag, "text": text})
+
+            result = {
+                "title": str(parsed.get("title", "") or event.get("title", "")),
+                "narrative": str(parsed.get("narrative", "")),
+                "choices": valid_choices,
+                "echoes": echoes,
+            }
+            print(f"  [LLM] OK 生成了 {len(valid_choices)} 个选择, {len(echoes)} 条回响")
+            self.cache.save_to_cache(cache_key, result, preview=event.get("title", ""))
+            return result
 
         print(f"  [LLM] {max_retries}次尝试均失败，回退到模板模式")
         return None
 
-    def _next_chapter_id(self, current_order: int, all_events: List[Dict]) -> str:
-        """获取下一个章节 ID"""
-        for event in all_events:
-            if event.get("order", 0) == current_order + 1:
-                return f"Chapter_{current_order + 1:02d}"
-        return "Ending_Normal"
-
     def _generate_choices(self, event: Dict, event_idx: int,
                            all_events: List[Dict], conflicts: List[Dict],
                            relationships: List[Dict], characters: Dict,
-                           world: Dict) -> List[Dict]:
-        """为章节生成选择"""
-        choices = []
-        event_title = event.get("title", "")
-        event_chars = event.get("characters", [])
+                           state: StoryState) -> List[Dict]:
+        """模板模式选择：基于真实冲突与真实关系，代价不同而非善恶。"""
+        choices: List[Dict] = []
+        event_chars = [c for c in event.get("characters", []) if c]
         order = event.get("order", event_idx + 1)
-        next_id = self._next_chapter_id(order, all_events)
+        tag = f"ch{order:02d}"
 
-        # 基于冲突的选择
         for conflict in conflicts:
-            conflict_desc = conflict.get("description", "")
-            if any(char in conflict_desc for char in event_chars):
+            desc = conflict.get("description", "")
+            ctype = conflict.get("type", "困境")
+            if not event_chars or any(c in desc for c in event_chars):
                 choices.append({
-                    "text": f"面对「{conflict.get('type', '困境')}」",
-                    "target": next_id,
-                    "flag": f"conflict_{order}_faced",
+                    "text": f"直面「{ctype}」",
+                    "hint": "承担后果，也不退让",
+                    "flag": f"{tag}_faced",
+                    "ending_bias": "good",
+                    "stats": {},
+                })
+                choices.append({
+                    "text": "避开锋芒",
+                    "hint": "先把眼前这一关过去",
+                    "flag": f"{tag}_avoided",
+                    "ending_bias": "bad",
+                    "stats": {},
                 })
                 break
 
-        # 基于关系的选择
         if not choices:
-            relevant = [r for r in relationships
-                       if r.get("from") in event_chars or r.get("to") in event_chars]
-            if relevant:
-                rel = relevant[0]
+            for rel in relationships:
+                a, b = rel.get("from", ""), rel.get("to", "")
+                if not a or not b or not (a in event_chars or b in event_chars):
+                    continue
+                # Twine 侧只记录 flag；关系值在 VN 里有完整实现
                 choices.append({
-                    "text": f"关于{rel.get('from', '')}与{rel.get('to', '')}",
-                    "target": next_id,
-                    "flag": f"rel_{rel.get('from', '')}_{rel.get('to', '')}",
+                    "text": f"向{a}靠拢",
+                    "hint": str(rel.get("description", ""))[:30] or "把话说开",
+                    "flag": f"{tag}_lean",
+                    "ending_bias": "none",
+                    "stats": {},
                 })
+                choices.append({
+                    "text": f"与{a}保持距离",
+                    "hint": "不把话说死",
+                    "flag": f"{tag}_distance",
+                    "ending_bias": "none",
+                    "stats": {},
+                })
+                break
 
-        # 通用选择
         if not choices:
             choices.append({
                 "text": "继续前行",
-                "target": next_id,
-                "flag": f"chapter_{order}_done",
-            })
-            choices.append({
-                "text": "谨慎观望",
-                "target": next_id,
-                "flag": f"chapter_{order}_cautious",
+                "hint": "故事继续发展……",
+                "flag": f"{tag}_done",
+                "ending_bias": "none",
+                "stats": {},
             })
 
         return choices[:3]
-
-    def _generate_dialogue(self, char_data: Dict, event: Dict,
-                            char_index: int = 0) -> str:
-        """生成角色对话"""
-        name = char_data.get("name", "")
-        traits = char_data.get("traits", [])
-        goal = char_data.get("goal", "")
-        event_title = event.get("title", "")
-
-        # 基于特征的台词模板
-        trait_lines = {
-            "强壮": "我有的是力气，总能活下去。",
-            "沉默要强": "……",
-            "泼辣": "你以为我好欺负？",
-            "心机深沉": "哼，一切都在我的掌控之中。",
-            "强悍": "这事儿，我说了算。",
-            "精明霸道": "老子这辈子，什么场面没见过。",
-            "善良": "我会尽力帮助你的。",
-            "坚韧": "再苦再难，也要撑下去。",
-            "牺牲": "只要他能活下去，我怎样都行。",
-            "暴戾": "滚！别来烦我！",
-            "虚荣": "你看我这身衣服，好看吗？",
-            "重利轻义": "钱到手了，其他的都是次要的。",
-            "凶狠狡诈": "想跑？没那么容易。",
-            "贪婪冷酷": "把钱交出来，饶你一命。",
-            "好面子": "这事儿传出去，我的脸往哪搁？",
-            "年轻": "你还年轻，不懂这些。",
-            "堕落自私": "管不了那么多了，先活下去再说。",
-        }
-
-        if traits:
-            for trait in traits:
-                if trait in trait_lines:
-                    return trait_lines[trait]
-
-        if goal:
-            return goal
-
-        return "……"
 
     def _split_into_paragraphs(self, text: str, max_length: int = 200) -> List[str]:
         """拆分文本为段落"""
@@ -703,82 +640,92 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
 
     # ──────────────────────── 结局段落 ────────────────────────
 
-    def _build_ending_passages(self, analysis: Dict, characters: Dict) -> List[Dict]:
-        """生成结局段落"""
+    def _condition_expr(self, state: StoryState, eid: str, default_cond: str) -> str:
+        """把结局条件翻译成运行时可求值的 JS 表达式（读 window 上的顶层变量）。"""
+        if eid == "normal":
+            return ""
+        return default_cond
+
+    def _build_ending_passages(self, analysis: Dict, characters: Dict,
+                                state: StoryState, outline: Dict,
+                                chapter_count: int) -> List[Dict]:
+        """结局路由 + 三个结局段落。
+
+        Ending_Router 用 [if] 条件块直接渲染对应结局文本（不靠额外点击），
+        条件基于真实累积的 good_count / bad_count（由链接 setter 累加）。
+        """
         char_list = list(characters.values())
         main_name = char_list[0]["name"] if char_list else "主角"
+        world_name = (analysis.get("world") or {}).get("name", "")
+        themes = analysis.get("themes") or outline.get("themes") or []
 
-        endings = [
-            {
-                "name": "Ending_Good",
-                "title": "希望结局",
-                "lines": [
-                    f"## ═══ 希望结局 ═══",
-                    "",
-                    f"经历了无数磨难，{main_name}终于看到了一丝曙光。",
-                    "",
-                    "虽然世界依然残酷，但内心深处的火焰并未完全熄灭。",
-                    "",
-                    "*也许，明天会更好。*",
-                    "",
-                    "---",
-                    "",
-                    "[[重新开始->Start]]",
-                ],
-            },
-            {
-                "name": "Ending_Normal",
-                "title": "平凡结局",
-                "lines": [
-                    f"## ═══ 平凡结局 ═══",
-                    "",
-                    f"{main_name}虽然未能改变命运，但至少保住了最后的尊严。",
-                    "",
-                    "没有轰轰烈烈，没有功成名就。",
-                    "",
-                    "*但至少，还有呼吸。*",
-                    "",
-                    "---",
-                    "",
-                    "[[重新开始->Start]]",
-                ],
-            },
-            {
-                "name": "Ending_Bad",
-                "title": "堕落结局",
-                "lines": [
-                    f"## ═══ 堕落结局 ═══",
-                    "",
-                    f"{main_name}在命运的捉弄下，最终失去了所有希望……",
-                    "",
-                    f"在这片{analysis.get('world', {}).get('name', '世界')}的大地上，故事走向了最黑暗的终点。",
-                    "",
-                    "*一切都结束了。*",
-                    "",
-                    "---",
-                    "",
-                    "[[重新开始->Start]]",
-                ],
-            },
-        ]
+        variant_desc: Dict[str, str] = {}
+        for v in (outline.get("ending_variants") or []):
+            if isinstance(v, dict) and v.get("type"):
+                variant_desc[str(v["type"])] = str(v.get("description", ""))
 
-        passages = []
-        for ending in endings:
-            lines = ending["lines"]
-            # 添加选择总结变量
-            lines.insert(1, "")
-            lines.insert(2, "{story.state.get('good_count', 0)}")
-            lines.insert(3, "")
+        # 阈值：至少要有三分之一的章节做出了偏向该方向的选择
+        threshold = max(1, -(-chapter_count // 3)) if chapter_count else 1
 
+        def ending_body(eid: str, title: str) -> List[str]:
+            desc = variant_desc.get(eid) or {
+                "good": f"{main_name}在关键处一次次选择了不退让。",
+                "bad": f"{main_name}在关键处一次次选择了退让与回避。",
+                "normal": f"{main_name}在两难之间走完了整个故事。",
+            }[eid]
+            lines = [f"## ═══ {title} ═══", "", desc, ""]
+            if main_name and main_name != "主角":
+                theme = themes[0] if themes else "命运"
+                lines.append(f"{main_name}的命运，最终落在了「{theme}」之上。")
+                lines.append("")
+            if world_name:
+                lines.append(f"*而{world_name}依旧如常。*")
+                lines.append("")
+            return lines
+
+        titles = {"good": "希望结局", "normal": "平凡结局", "bad": "堕落结局"}
+        good_cond = f"good_count >= {threshold}"
+        bad_cond = f"bad_count >= {threshold}"
+
+        router_lines: List[str] = ["## 你的选择", ""]
+        router_lines.append("{story.state.get('good_count', 0)} 次坚守，{story.state.get('bad_count', 0)} 次退让。")
+        router_lines.append("")
+        router_lines.append("---")
+        router_lines.append("")
+
+        # 按优先级排列：bad → good → normal（默认）
+        router_lines.append(f"[if {bad_cond}]")
+        router_lines.extend(ending_body("bad", titles["bad"]))
+        router_lines.append("[else]")
+        router_lines.append(f"[if {good_cond}]")
+        router_lines.extend(ending_body("good", titles["good"]))
+        router_lines.append("[else]")
+        router_lines.extend(ending_body("normal", titles["normal"]))
+        router_lines.append("[/if]")
+        router_lines.append("[/if]")
+        router_lines.append("")
+        router_lines.append("---")
+        router_lines.append("")
+        router_lines.append("[[重新开始->Start]]")
+
+        passages: List[Dict] = [{
+            "name": "Ending_Router",
+            "tags": ["ending"],
+            "source": "\n".join(router_lines),
+        }]
+
+        # 保留三个独立结局段（便于直接预览/收集）
+        for eid in ("good", "normal", "bad"):
+            body = ending_body(eid, titles[eid])
+            body.extend(["---", "", "[[重新开始->Start]]"])
             passages.append({
-                "name": ending["name"],
+                "name": f"Ending_{eid.capitalize()}",
                 "tags": ["ending"],
-                "source": "\n".join(lines),
+                "source": "\n".join(body),
             })
 
         return passages
 
-    # ──────────────────────── 知识碎片 ────────────────────────
 
     def _build_knowledge_passages(self, analysis: Dict, characters: Dict) -> List[Dict]:
         """生成知识碎片段落"""

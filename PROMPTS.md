@@ -1,98 +1,52 @@
-# 提示词优化说明
+# 提示词说明
 
-## 设计原则
+针对本地小模型优化的提示词集合。核心约束是**结构化输出**：所有提示词都要求严格 JSON，
+且引用的状态变量必须先声明后使用（见 `docs/IMPROVEMENTS.md` §2）。
 
-针对本地小模型（如 gemma-4-12b）优化的提示词：
+## 文件一览
 
-1. **简洁**: 最少的文字，明确的指令
-2. **结构化**: 清晰的 JSON 输出格式
-3. **少依赖**: 避免复杂的上下文理解
+| 文件 | 用途 | 关键约束 |
+|------|------|----------|
+| `analyze.txt` | 文本分析 | 提取世界观/角色/关系/事件/冲突/主题 |
+| `merge.txt` | 分块合并 | 同一格式，去重合并 |
+| `recommend.txt` | 类型推荐 | 6 种预定义类型，最多 3 个 |
+| `outline.txt` | 故事大纲 | **声明 `state_vars`（flags / stats）**、`protagonist`、`branch_points`、`ending_variants` |
+| `branch_planning.txt` | 分支规划 | 只能使用已声明状态变量；每个分支必须给 `gain` / `cost` / `payoff` |
+| `vn_branches.txt` | 分支内容 | 行类型（narration/dialogue/aside/stage）、**`conditional_lines` 条件回响**、禁止伪台词、禁止剧透 |
+| `endings.txt` | 结局写作 | 5–8 行具体场景 + `trigger` 条件；禁止通用套话 |
+| `twine_branches.txt` | Twine 分支 | 选择 + `echoes`（回响，只能引用已引入 flag） |
+| `philosophy_*.txt` / `quiz_*.txt` | 其他生成器 | 哲学故事 / 测验 |
 
-## 提示词文件
+## 三阶段剧情管线（视觉小说）
 
-### analyze.txt - 文本分析
-
-**用途**: 从文本中提取世界观、角色、冲突等信息
-
-**特点**:
-- 直接给出 JSON 模板
-- 明确的字段说明
-- 简单的规则（最多5个特征，3个主题）
-
-**示例输出**:
-```json
-{
-  "world": {
-    "name": "星汉帝国",
-    "era": "帝国时代",
-    "location": "雾林镇"
-  },
-  "characters": [
-    {"name": "刘云飞", "role": "校长", "traits": ["学者"]}
-  ]
-}
+```
+analysis.json
+   ↓ outline.txt        大纲 + state_vars 声明（状态契约的源头）
+   ↓ branch_planning.txt 每章 2-3 个走向 + 代价 + 回响承诺（payoff）
+   ↓ vn_branches.txt     具体对话 + consequences + conditional_lines
+   ↓ endings.txt         三个结局场景 + 达成条件
 ```
 
-### recommend.txt - 类型推荐
+### 状态契约在提示词里的位置
 
-**用途**: 基于分析结果推荐游戏类型
+- `outline.txt` 产出 `state_vars = {flags[], stats[]}`，是**唯一**的变量声明来源
+- `branch_planning.txt` 与 `vn_branches.txt` 都会拿到「可用状态变量（只能使用这些名字）」清单
+- 生成后由 `pi_mode/story_state.py` 统一校验：未声明的 flag、虚构图关系 key、
+  非法条件一律丢弃并告警（输出到 `data/state.json`），**不会静默计入结局**
 
-**特点**:
-- 只有5种预定义类型
-- 简短的推荐理由
-- 每种类型4个特性
+### 回响（consequence echo）链路
 
-**可用类型**:
-- `rpg` - 角色扮演
-- `adventure` - 冒险解谜
-- `visual_novel` - 视觉小说
-- `strategy` - 策略模拟
-- `action` - 动作游戏
-
-### merge.txt - 结果合并
-
-**用途**: 合并多个分块分析的结果
-
-**特点**:
-- 与 analyze.txt 相同的输出格式
-- 强调去重和合并
-
-## 使用方式
-
-### Python 脚本
-
-脚本会自动从 `prompts/` 目录加载提示词：
-
-```bash
-python pi_mode/analyze.py story.txt
-```
-
-### Godot 项目
-
-提示词位于 `godot_project/prompts/` 目录。
-
-## 自定义提示词
-
-编辑对应的 `.txt` 文件即可。
-
-**注意**: 保持 JSON 输出格式不变，否则解析会失败。
-
-## 性能对比
-
-| 提示词 | 长度 | 特点 |
-|--------|------|------|
-| 旧版 | ~500字 | 详细但冗长 |
-| 新版 | ~200字 | 简洁高效 |
-
-**测试结果**:
-- 响应时间: 减少约 30%
-- JSON 解析成功率: 提高到 95%+
-- 输出质量: 保持一致
+1. `branch_planning.txt` 为每个分支写 `payoff`（"这个选择会在后面以什么形式被看见"）
+2. 生成器把尚未回响的 payoff 累积进 `game_state`，随下一章的提示词一起传入
+3. `vn_branches.txt` 据此产出 `conditional_lines`（条件 + 1–3 行）
+4. 运行时按条件在章节开头插入这些行；Twine 侧对应 `echoes` → `[if flag]`
 
 ## 调优建议
 
-如果本地模型输出不稳定：
+如果本地小模型输出不稳定：
 
-1. **减少输出字段**: 只保留 `world` 和 `characters`
-2. **增加示例**: 在提示词中添加一个输出示例
-3. **降低温度**: 修改 `.env` 中 `LLM_TEMPERATURE=0.3`
+1. 减少字段：先只保留必需结构（如只留 `world` + `characters`）
+2. 在提示词里加一个完整输出示例
+3. 降低温度：`.env` 中 `LLM_TEMPERATURE=0.3`
+4. 缩小 `state_vars`：flag 控制在 3–6 个、stat 1–3 个
+5. 校验告警变多时，先看 `data/state.json` 里的 warnings，再决定是放宽声明还是改提示词

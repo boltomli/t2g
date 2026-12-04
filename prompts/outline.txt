@@ -2,6 +2,7 @@
 
 ## 目的
 大纲是整个故事的骨架，帮助后续分析和分支生成时保持整体一致性。
+同时要声明**状态变量表**：后续所有选择的后果只能引用这些变量。
 
 ## 输入文本
 {text}
@@ -34,6 +35,19 @@
   }},
   "themes": ["核心主题1", "核心主题2"],
   "atmosphere": "整体氛围一句话描述",
+  "protagonist": {{
+    "name": "玩家扮演的角色名",
+    "pov": "first（第一人称）或 third（第三人称限定视角）",
+    "agency": "玩家能改变什么、不能改变什么（一句话）"
+  }},
+  "state_vars": {{
+    "flags": [
+      {{"name": "英文蛇形命名", "description": "这个标志代表什么（玩家做过什么）"}}
+    ],
+    "stats": [
+      {{"name": "英文蛇形命名", "label": "中文短名（2-4字）", "description": "含义", "initial": 0, "min": -5, "max": 5}}
+    ]
+  }},
   "branch_points": [
     {{
       "location": "发生在第几幕的哪个事件",
@@ -51,8 +65,8 @@
   "ending_variants": [
     {{
       "type": "good/normal/bad",
-      "description": "结局描述",
-      "conditions": "需要什么条件才能达成"
+      "description": "结局描述（具体到角色命运，不要套话）",
+      "conditions": "需要什么条件才能达成（用 state_vars 里的名字描述）"
     }}
   ]
 }}
@@ -64,3 +78,6 @@
 3. branch_points 至少识别2个有意义的分支点
 4. character_arcs 只包含主要角色（2-4个）
 5. ending_variants 至少2种结局
+6. state_vars.flags 3-6 个，state_vars.stats 1-3 个；名字必须是英文小写蛇形（a-z、0-9、下划线）
+7. flags 描述"玩家做过的关键行为"，stats 描述"可量化的筹码"（如体面、金钱、信任、希望）
+8. protagonist 必须是 characters 里真实存在的角色
