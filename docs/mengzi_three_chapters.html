@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Untitled</title>
+<title>战国乱世</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -62,7 +62,81 @@ body {
 .passage strong { color: #e8d4b4; }
 .tw-passage { display: none; }
 #passage-display { display: block; }
+/* Text2Game Twine Story Styles */
+body {
+  background: #1a1a2e;
+  color: #e0e0e0;
+}
 
+#page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* 段落标题 */
+.passage h1, .passage h2 {
+  color: #e8d4b4;
+  border-bottom: 1px solid #333;
+  padding-bottom: 0.5rem;
+}
+
+/* 链接样式 */
+a {
+  color: #b4d4e8;
+  text-decoration: none;
+  border-bottom: 1px dotted #b4d4e8;
+  transition: all 0.2s;
+}
+a:hover {
+  color: #e8b4b8;
+  border-bottom-color: #e8b4b8;
+}
+
+/* Fork 选项 */
+.fork a {
+  display: block;
+  padding: 0.8rem 1.2rem;
+  margin: 0.5rem 0;
+  background: rgba(180, 212, 232, 0.08);
+  border: 1px solid rgba(180, 212, 232, 0.2);
+  border-radius: 6px;
+  border-bottom: none;
+  transition: all 0.25s;
+}
+.fork a:hover {
+  background: rgba(180, 212, 232, 0.15);
+  border-color: rgba(180, 212, 232, 0.4);
+  transform: translateX(4px);
+}
+
+/* 角色名着色 */
+.speaker-narrator { color: #999; font-style: italic; }
+.speaker-character { color: #e8b4b8; font-weight: bold; }
+
+/* 章节分隔 */
+hr {
+  border: none;
+  border-top: 1px solid #333;
+  margin: 2rem 0;
+}
+
+/* 结局标题 */
+.ending-title {
+  text-align: center;
+  font-size: 1.5rem;
+  color: #e8d4b4;
+  margin: 2rem 0;
+}
+
+/* 知识碎片 */
+.knowledge-box {
+  background: rgba(232, 212, 180, 0.08);
+  border-left: 3px solid #e8d4b4;
+  padding: 1rem;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
 </style>
 </head>
 <body>
@@ -70,84 +144,285 @@ body {
   <article></article>
 </div>
 <tw-storydata style="display:none">
-<tw-passage id="passage-StoryTitle" name="StoryTitle" data-source="[探讨如何通过“道”与“人和”来实现个体和社会的和谐发展，并强调大丈夫的道德自强。之旅]"></tw-passage>
-<tw-passage id="passage-Start" name="Start" data-source="## 开始
+<tw-passage id="passage-Start" name="Start" data-source="config:
+  page-transition: fade
+story.initialPassage: 'Start'
+good_count: 0
+bad_count: 0
+--
 
-欢迎来到《孟子三章》
+*雄辩庄重、说理峻切，充满道义自信与忧患意识。*
 
-这是一个关于探讨如何通过“道”与“人和”来实现个体和社会的和谐发展，并强调大丈夫的道德自强。的故事。
+**【设定】**
+- 时代：先秦战国时期
+- 地点：天下（诸侯列国之间）
 
-你是主角，追求真理的探索者。
+&gt; 以道义得天下：得道者多助，失道者寡助；治国不靠封疆之界、山溪之险、兵革之利，而靠人和；大丈夫当居仁、立礼、行义，富贵不淫、贫贱不移、威武不屈；忧患兴邦，安乐亡国。
 
-[[开始旅程-&gt;prologue]]"></tw-passage>
-<tw-passage id="passage-prologue" name="prologue" data-source="## 序章：命运的起点
+一个以道义、人心与人格操守论成败的诸侯争雄世界。
 
-你踏上了追寻道德自强和和谐共存的旅程...
+**【人物】**
+- **孟子** — 游说诸侯的儒家思想家（重道义、善辩、尚人格）
+- **景春** — 推崇纵横家的时人（孟子的对话者）（慕权势、重威势、见识偏狭）
+- **公孙衍** — 纵横家（被议论者）（权谋、威势慑人）
+- **张仪** — 纵横家（被议论者）（权谋、善辩、威势慑人）
 
-[[选择力量之路-&gt;chapter_1]]
-[[选择智慧之路-&gt;chapter_1]]
-[[选择仁爱之路-&gt;chapter_1]]"></tw-passage>
-<tw-passage id="passage-chapter_1" name="chapter_1" data-source="## 第1章：道 (The Way)的考验
+---
 
-在边陲的寒冷山谷中，探索者站在一片被战争蹂躏过的废墟之上。他凝视着远方，心中充满了对“道”的追寻与对现实的无奈。身旁，困惑者紧握着拳头，眼中充满了对未来不确定性的忧患。他们知道，要实现理想中的“大丈夫”，就必须在物质的匮乏和外界的残酷压力下磨砺心志。
+*故事，从这里开始……*
 
-“我们追求的是内在的平衡，”探索者低声说，“但外部的世界却要求我们做出抉择。当‘人和’被打破时，个体如何才能坚守自身的道德原则？”
+[[开始-&gt;Chapter_01]]"></tw-passage>
+<tw-passage id="passage-Chapter_01" name="Chapter_01" data-source="## 论天时地利人和
 
-困惑者叹息道：“地利不如人和。如果盲目追逐力量，我们可能会迷失了真正的道；如果沉溺于安乐，又将无法面对忧患的考验。我们该如何在这巨大的矛盾中找到平衡点？”
+「三里之城，七里之郭，环而攻之而不胜。」孟子的声音压过了庭中阶下的风声。他抬手将案上的列国舆图拨开一角，指尖从城郭滑过山川，最后停在一片空白之处，「夫环而攻之，必有得天时者矣；然而不胜者，是天时不如地利也。」
 
-他们意识到，试炼并非来自外部的敌人，而是来自内心深处的挣扎：是选择顺应现实的利益，还是坚持高尚的道德准则？道真正的考验，在于如何在苦难之中，实现内心的和谐与自强。
+「城非不高也，池非不深也，兵革非不坚利也，米粟非不多也；委而去之，是地利不如人和也。」说到这里，他忽然收声，环视众人。廊下有一门人忍不住低问：「夫子说的『人和』，究竟靠什么聚拢？是靠在上者施粟米，还是靠在下者执干戈？」
 
-[[寻求外部力量的帮助-&gt;chapter_2]]
-[[坚持内在的道德自强-&gt;chapter_2]]
-[[尝试建立社会和谐-&gt;ending_victory]]"></tw-passage>
-<tw-passage id="passage-chapter_2" name="chapter_2" data-source="## 第2章：人和 (Harmony)的考验
+孟子并不直接答他，只把舆图慢慢卷起：「域民不以封疆之界，固国不以山溪之险，威天下不以兵革之利。得道者多助，失道者寡助；寡助之至，亲戚畔之，多助之至，天下顺之。」他把卷好的舆图往案上一搁，目光落在你身上，带着几分考校的意味，「话说到这里，剩下的路要往哪里走，你替我想一想？」
 
-在边境的寒风中，困惑者（你）与君子并肩而立。眼前的山脉如同沉重的枷锁，象征着外部世界的压力和竞争。你深知，所谓的‘人和’并非仅仅是表面的和平，而是人心、社会之间相互顺应的内在状态。然而，此刻，所有的目光都聚焦在你眼中，他们期待你做出一个决定，来证明你的心志是否能够与这残酷的环境和谐共存。
+---
 
-君子轻声提醒道：“世间的艰难，正是磨砺‘人和’的试金石。你所追求的，当是内心的平衡，而非外在的得失。当忧患逼近，你必须选择：是沉溺于眼前的安逸，还是以道德为锚，坚守你的正位？真正的力量，在于如何在压力之下，保持内心的道义。
+&gt; [[追问：若道不行于世，何以自处-&gt;Chapter_02][add('good_count', 1); set('ch01_choice_a_flag', true)]]
+*若得道仍无人相助，这份坚持又凭什么撑得住？*
 
-远处，一个充满诱惑的富庶之地散发着令人心动的光芒。有人告诉你，只有顺应世俗的利益，才能获得表面的安宁。但你深吸一口气，意识到这种表面的和谐，是以牺牲内在的道德为代价的。现在，你必须决定：你的力量将流向何方？是追求眼前的安逸与物质的满足，还是选择以道义自强，面对更深层次的忧患，去构建真正属于你的和谐。
+&gt; [[以城池兵革之利反诘-&gt;Chapter_02][set('ch01_choice_b_flag', true)]]
+*拿眼前的利害相逼，或许能逼出更锋利的道理。*
 
+&gt; [[请将这番议论献于诸侯-&gt;Chapter_02][set('ch01_choice_c_flag', true)]]
+*说出来，或许能救一城；但说给谁听，就由不得自己了。*"></tw-passage>
+<tw-passage id="passage-Chapter_02" name="Chapter_02" data-source="## 景春问大丈夫
 
-[[追逐富庶之地。-&gt;ending_victory]]
-[[坚守道德自强。-&gt;ending_victory]]
-[[寻求集体共识。-&gt;ending_victory]]"></tw-passage>
-<tw-passage id="passage-ending_victory" name="ending_victory" data-source="## 胜利
+景春来访，坐未及安，便谈起近日游走于列国之间的那两位人物。「公孙衍为魏将，张仪相秦，此二人者，一怒而诸侯惧，安居而天下熄。」他说到这里，眼中几乎有光，「夫子以为，岂不诚大丈夫哉？」
 
-你成功地实现了目标，体现了道德自强的力量。
+堂下风过竹帘。景春往前倾了倾身，语气越发笃定：「不动一兵，不费一粟，只凭言辞去就，便教天下诸侯屏息。这般人物，若非大丈夫，天下还有谁配称大丈夫？」
 
-*坚持就是胜利。*
+孟子端坐不动，只把手中简册缓缓合上。他看得出景春不是来问难的，而是来求一个认同——这位弟子半生奔走，见惯了刀兵与盟誓，于是把畏服当成了尊崇，把震慑当成了德行。
 
-记住，每一次选择都是一次成长的机会。
+「一怒而诸侯惧……」孟子在心里把这句轻轻掂了掂。惧者，畏其势也；熄者，息其争也。势可畏，而人心未必服；争可息，而道未必正。话到口边，却有几种走法：是径直以礼制相诘，还是先顺其言而后折其锋，抑或退一步，先问他心中所慕的究竟是什么。
+
+[if ch01_choice_a_flag == 1]
+你记起自己论天时地利人和时，是先立断语再作铺陈的。此刻景春眼中那股笃定，与那日的你何其相似——断语易下，人心难服。
+[/if]
+
+[if ch01_choice_b_flag == 1]
+你惯于先摆事实、层层推演。景春口中的公孙衍与张仪，恰是现成的一例，只看你从哪一层剥开。
+[/if]
+
+[if ch01_choice_c_flag == 1]
+你曾按下一己之见，先听人把话说完。如今景春这番盛赞里那点急切，正是一处可以落问的缝隙。
+[/if]
+
+---
+
+&gt; [[以礼相诘，直问其学-&gt;Chapter_03][add('bad_count', 1); set('ch02_choice_a_flag', true)]]
+*一句「子未学礼乎」可逼他自省，也可逼他翻脸。*
+
+&gt; [[先许其才，再折其义-&gt;Chapter_03][add('good_count', 1); set('ch02_choice_b_flag', true)]]
+*承其锋而后转其势；只是顺着他的话说，便已入了他的套。*
+
+&gt; [[反问他所慕者何-&gt;Chapter_03][set('ch02_choice_c_flag', true)]]
+*让他自陈其志，剖心见底；只是立论的先机，就要放过去了。*"></tw-passage>
+<tw-passage id="passage-Chapter_03" name="Chapter_03" data-source="## 孟子驳妾妇之道
+
+景春见孟子不以为然，忍不住追问：「公孙衍、张仪一怒而诸侯惧，安居而天下熄，此非大丈夫而何？」孟子放下手中的竹简，目光沉静：「子未学礼乎？男子加冠，父命之；女子出嫁，母戒之。以顺为正者，妾妇之道也。」
+
+景春面色微变，孟子却已起身，行至庭前：「居天下之广居，立天下之正位，行天下之大道。得志，与民由之；不得志，独行其道。此方为大丈夫。」他回望景春，声如金石：「富贵不能淫，贫贱不能移，威武不能屈——」
+
+景春沉默片刻，忽然冷笑：「先生所言，固然高妙。然则天下汹汹，诸侯争雄，若无纵横之士，谁人能安天下？」他直视孟子，眼中既有不甘，也有试探。
+
+[if ch02_choice_a_flag == 1]
+孟子想起景春此前问话时的急切，心知他慕势已久，非一言可转，语气不觉又沉了几分。
+[/if]
+
+[if ch02_choice_b_flag == 1]
+景春提到天下汹汹时，孟子忆起先前论辩中景春对时局的忧惧，明白他推崇纵横家实出于不安。
+[/if]
+
+[if ch02_choice_c_flag == 1]
+孟子注意到景春言辞虽硬，眼神却游移不定，似在权势与道义之间摇摆，便有意留了一线余地。
+[/if]
+
+---
+
+&gt; [[以忧患之理论证-&gt;Chapter_04][add('good_count', 1); set('ch03_choice_a_flag', true)]]
+*景春以安天下为问，正可引他向忧患磨砺之道。*
+
+&gt; [[以礼制正名驳斥-&gt;Chapter_04][set('ch03_choice_b_flag', true)]]
+*景春讥讽仁义无用，当以礼制正名，彻底击碎其妾妇之说。*
+
+&gt; [[反问景春自身志向-&gt;Chapter_04][set('ch03_choice_c_flag', true)]]
+*与其争辩纵横之士，不如让景春自省：他所求的究竟是何等大丈夫。*"></tw-passage>
+<tw-passage id="passage-Chapter_04" name="Chapter_04" data-source="## 历数忧患成才之例
+
+暮色漫上窗棂，孟子搁下手中的竹简，目光扫过席间诸生。景春仍为白日里那番「大丈夫」之辩怏怏，孟子却忽然开口，声音沉缓如钟：「舜发于畎亩之中，傅说举于版筑之间，胶鬲举于鱼盐之中，管夷吾举于士，孙叔敖举于海，百里奚举于市。」他一一数来，如数家珍，席间渐静。
+
+「这些人，哪一个不是从困顿里挣出来的？」孟子起身，负手踱步，「故天将降大任于是人也，必先苦其心志，劳其筋骨，饿其体肤，空乏其身，行拂乱其所为。」他顿住，回望诸生，「所以动心忍性，曾益其所不能。」景春忍不住问：「夫子是说，困苦反倒是天意眷顾？」孟子看他一眼：「你只看见他们今日的位，可曾看见他们昨日的苦？无昨日之苦，便无今日之能。」
+
+有弟子低声问：「那生于安乐者，便无成才之理么？」孟子未即答，只将目光投向窗外渐暗的天色，似在斟酌。
+
+[if ch03_choice_a_flag == 1]
+你想起白日里孟子论大丈夫时那番「富贵不能淫，贫贱不能移」的话，此刻听这历数先例，忽然明白：那些被举于版筑、鱼盐之间的人，正是贫贱不能移的活证。
+[/if]
+
+[if ch03_choice_b_flag == 1]
+你记起自己曾追问礼制与威势孰重，此刻孟子历数这些起于微贱的贤者，你隐约觉得，他是在说：真正的威势，从来不是封疆之界与兵革之利所给的。
+[/if]
+
+---
+
+&gt; [[追问安乐何以败人-&gt;Chapter_05][add('good_count', 1); set('ch04_choice_a_flag', true)]]
+*他想知道，安逸究竟如何消磨一个人。*
+
+&gt; [[举当世之人相印证-&gt;Chapter_05][set('ch04_choice_b_flag', true)]]
+*古例虽明，当世可有这般从困顿中起的人？*
+
+&gt; [[默然自省己身之困-&gt;Chapter_05][set('ch04_choice_c_flag', true)]]
+*他说的苦，我此刻正尝着，这算不算天意？*"></tw-passage>
+<tw-passage id="passage-Chapter_05" name="Chapter_05" data-source="## 论生于忧患死于安乐
+
+暮色四合，讲堂中只剩几名尚未散去的门人。孟子搁下手中的简策，目光扫过众人，声音却不曾放低：「人恒过，然后能改；困于心，衡于虑，而后作。」他顿了顿，抬手向窗外指去，「你们看这世上，哪一家的社稷不是从荆棘中走出来的？」
+
+一名门人忍不住问：「夫子屡言忧患，难道君子必得自苦，才算合于道么？」孟子摇头，又点头：「我不是要人自苦。上天要磨谁，谁也躲不过去。舜耕于畎亩，傅说筑于版筑，谁曾求过苦？苦自来找他们，他们便在其中立住了。」他的目光沉了沉，「怕的是人一旦安逸，就把磨砺当作仇敌。」
+
+「入则无法家拂士，出则无敌国外患者，国恒亡。」孟子缓缓道，「内无直言之士，外无抗衡之国，看着是太平，其实是把刀藏进了温软的褥子里。人如此，国亦如此。」他将竹简轻轻合上，「然后才知，生于忧患，而死于安乐。」
+
+堂中一时无声。烛火摇了一摇。孟子看着最先发问的那人：「话我说尽了。往后如何，却不在我这张嘴上。」
+
+[if ch01_choice_a_flag == 1]
+你想起初入此门时的那个提问，那时你只求一个能安顿自己的道理。孟子望你一眼：「你起初所问，今日该有答案了。」
+[/if]
+
+[if ch02_choice_b_flag == 1]
+你曾在大丈夫之辩中偏向威势慑人的一路。此刻听「富贵不能淫，贫贱不能移，威武不能屈」，那几句话像针，落在旧日的自己身上。
+[/if]
+
+[if ch03_choice_c_flag == 1]
+你记起自己曾说过的关于人和与得道的话。孟子似有所感：「得道者多助，这话你已替我说过一遍了。」
+[/if]
+
+[if ch04_choice_a_flag == 1]
+你曾亲耳听他历数畎亩、版筑、鱼盐之间的贤者。如今再听「生于忧患」，那些名字便不再是古人的故事，而是压在你自己肩上的分量。
+[/if]
+
+---
+
+&gt; [[请以忧患自砺，终身持守-&gt;Ending_Router][add('good_count', 1); set('ch05_choice_a_flag', true)]]
+*前路必定多艰，却不愿在安逸里把自己磨钝*
+
+&gt; [[转投纵横之术，求一时之用-&gt;Ending_Router][add('bad_count', 1); set('ch05_choice_b_flag', true)]]
+*仁义太慢，乱世里先要活得下去，才谈得上其他*
+
+&gt; [[退而书之，将此言传于后世-&gt;Ending_Router][set('ch05_choice_c_flag', true)]]
+*我未必行得到，但总得有人把这话留下来*"></tw-passage>
+<tw-passage id="passage-Ending_Router" name="Ending_Router" data-source="## 你的选择
+
+{story.state.get('good_count', 0)} 次坚守，{story.state.get('bad_count', 0)} 次退让。
+
+---
+
+[if bad_count &gt;= 2]
+## ═══ 堕落结局 ═══
+
+孟子在关键处一次次选择了退让与回避。
+
+孟子的命运，最终落在了「得道多助」之上。
+
+*而战国乱世依旧如常。*
+
+[else]
+[if good_count &gt;= 2]
+## ═══ 希望结局 ═══
+
+孟子在关键处一次次选择了不退让。
+
+孟子的命运，最终落在了「得道多助」之上。
+
+*而战国乱世依旧如常。*
+
+[else]
+## ═══ 平凡结局 ═══
+
+孟子在两难之间走完了整个故事。
+
+孟子的命运，最终落在了「得道多助」之上。
+
+*而战国乱世依旧如常。*
+
+[/if]
+[/if]
+
+---
 
 [[重新开始-&gt;Start]]"></tw-passage>
-<tw-passage id="passage-ending_sacrifice" name="ending_sacrifice" data-source="## 牺牲
+<tw-passage id="passage-Ending_Good" name="Ending_Good" data-source="## ═══ 希望结局 ═══
 
-为了守护道德自强，你做出了艰难的牺牲。
+孟子在关键处一次次选择了不退让。
 
-*牺牲是成长的一部分。*
+孟子的命运，最终落在了「得道多助」之上。
 
-有时候，失去是为了更好地获得。
+*而战国乱世依旧如常。*
 
-[[重新开始-&gt;Start]]"></tw-passage>
-<tw-passage id="passage-ending_compromise" name="ending_compromise" data-source="## 妥协
-
-你在理想与现实之间找到了平衡。
-
-*妥协不是软弱，而是智慧。*
-
-真正的智慧在于知道何时坚持，何时妥协。
+---
 
 [[重新开始-&gt;Start]]"></tw-passage>
-<tw-passage id="passage-ending_transformation" name="ending_transformation" data-source="## 蜕变
+<tw-passage id="passage-Ending_Normal" name="Ending_Normal" data-source="## ═══ 平凡结局 ═══
 
-经历了一切，你完成了自我蜕变。
+孟子在两难之间走完了整个故事。
 
-*成长来自于经历和反思。*
+孟子的命运，最终落在了「得道多助」之上。
 
-每一次选择都是一次成长的机会。
+*而战国乱世依旧如常。*
+
+---
 
 [[重新开始-&gt;Start]]"></tw-passage>
+<tw-passage id="passage-Ending_Bad" name="Ending_Bad" data-source="## ═══ 堕落结局 ═══
+
+孟子在关键处一次次选择了退让与回避。
+
+孟子的命运，最终落在了「得道多助」之上。
+
+*而战国乱世依旧如常。*
+
+---
+
+[[重新开始-&gt;Start]]"></tw-passage>
+<tw-passage id="passage-Knowledge_World" name="Knowledge_World" data-source="## 关于这个世界
+
+一个以道义、人心与人格操守论成败的诸侯争雄世界。
+
+以道义得天下：得道者多助，失道者寡助；治国不靠封疆之界、山溪之险、兵革之利，而靠人和；大丈夫当居仁、立礼、行义，富贵不淫、贫贱不移、威武不屈；忧患兴邦，安乐亡国。
+
+---
+
+{back link}"></tw-passage>
+<tw-passage id="passage-Knowledge_孟子" name="Knowledge_孟子" data-source="## 关于 孟子
+
+**游说诸侯的儒家思想家**
+
+身处诸侯争雄、纵横家得势的先秦乱世。他目睹公孙衍、张仪之流以权谋口舌左右天下，遂以礼制与仁义立说，主张得道多助、失道寡助；又历数舜、傅说、胶鬲、管夷吾、孙叔敖、百里奚等起于困顿之人的先例，阐明忧患成才、安乐亡国之理，以此教诲弟子、回应时人。
+
+---
+
+{back link}"></tw-passage>
+<tw-passage id="passage-Knowledge_景春" name="Knowledge_景春" data-source="## 关于 景春
+
+**推崇纵横家的时人（孟子的对话者）**
+
+战国时人，仰慕公孙衍、张仪之威势，认为他们一怒而诸侯恐惧、安居而天下战火平息，堪称真正的大丈夫，因而向孟子发问。
+
+---
+
+{back link}"></tw-passage>
+<tw-passage id="passage-Knowledge_公孙衍" name="Knowledge_公孙衍" data-source="## 关于 公孙衍
+
+**纵横家（被议论者）**
+
+战国著名纵横之士，以口舌权谋周旋于诸侯之间，一怒则诸侯恐惧，为景春所推崇。
+
+---
+
+{back link}"></tw-passage>
 
 </tw-storydata>
 <script>
@@ -186,7 +461,21 @@ function set(name, value) {
     obj = obj[parts[i]];
   }
   obj[parts[parts.length-1]] = value;
+  // 顶层变量同时挂到 window，使 [if good_count >= 2] 这类裸标识符条件可求值
+  if (parts.length === 1) {
+    try { window[name] = value; } catch (e) {}
+  }
 }
+
+function add(name, delta) {
+  const cur = get(name);
+  set(name, (typeof cur === 'number' ? cur : 0) + delta);
+}
+
+// 供链接 setter（[[文本->目标][set('flag', true)]]）使用
+window.set = set;
+window.add = add;
+window.get = get;
 
 // ── Passage parsing ──
 function parsePassage(source) {
@@ -230,7 +519,8 @@ function parsePassage(source) {
   }
 
   // Split body into blocks (text and modifiers)
-  const modifierPattern = /^\[([^[].+[^\\]])\]$/gm;
+  // 块级修饰符必须独占一行：[if cond] / [unless cond] / [else] / [/if] / [/]
+  const modifierPattern = /^[ \t]*\[(\/?(?:if|unless|else)\b[^\]]*)\][ \t]*$/gm;
   let match, lastIndex = 0;
   const rawBlocks = [];
 
@@ -246,8 +536,10 @@ function parsePassage(source) {
   }
 
   // Process modifiers and build final blocks
-  let conditionStack = []; // stack of {active, wasTrue} for nested [if]/[/if]
-  let conditionState = null; // current condition result (true/false/null)
+  let conditionStack = []; // stack of {active} for nested [if]/[/if]
+
+  // 有效状态 = 整栈全部为真（嵌套在假块里的真条件不得泄漏出文本）
+  const effective = () => conditionStack.every(c => c.active);
 
   rawBlocks.forEach(block => {
     if (block.type === 'modifier') {
@@ -255,7 +547,6 @@ function parsePassage(source) {
       // Closing tag [/if] [/unless] [/]
       if (mod === '/if' || mod === '/unless' || mod === '/') {
         conditionStack.pop();
-        conditionState = conditionStack.length > 0 ? conditionStack[conditionStack.length - 1].active : null;
         return;
       }
       const ifMatch = mod.match(/^if\s+(.+)$/);
@@ -264,24 +555,20 @@ function parsePassage(source) {
 
       if (elseMatch) {
         if (conditionStack.length > 0) {
-          const top = conditionStack[conditionStack.length - 1];
-          top.active = !top.active;
-          conditionState = top.active;
+          conditionStack[conditionStack.length - 1].active = !conditionStack[conditionStack.length - 1].active;
         }
       } else if (ifMatch) {
         let result = false;
         try { result = new Function('return ' + ifMatch[1])(); } catch(e) {}
-        conditionStack.push({ active: result, wasTrue: result });
-        conditionState = result;
+        conditionStack.push({ active: !!result });
       } else if (unlessMatch) {
         let result = false;
         try { result = new Function('return ' + unlessMatch[1])(); } catch(e) {}
-        conditionStack.push({ active: !result, wasTrue: !result });
-        conditionState = !result;
+        conditionStack.push({ active: !result });
       }
     } else {
-      // Text block: render only if condition is true (or no condition)
-      if (conditionState === false) return;
+      // Text block: render only if every enclosing condition is true
+      if (!effective()) return;
       if (block.content.trim()) {
         result.blocks.push({ type: 'text', content: processInlineModifiers(block.content) });
       }
@@ -308,6 +595,53 @@ function processInlineModifiers(text) {
 }
 
 // ── Markdown-like rendering ──
+function splitLink(inner) {
+  if (inner.indexOf('->') !== -1) {
+    const parts = inner.split('->');
+    return { label: parts[0].trim(), target: parts.slice(1).join('->').trim() };
+  }
+  const t = inner.trim();
+  return { label: t, target: t };
+}
+
+// 链接解析：支持 [[文本->目标]] 与 [[文本->目标][set('flag', true); add('stat', 1)]]
+// 用扫描而非正则：内部 setter 的 ] 与终止符 ]] 容易混淆
+function renderLinks(text) {
+  let out = '';
+  let i = 0;
+  while (true) {
+    const start = text.indexOf('[[', i);
+    if (start === -1) { out += text.slice(i); break; }
+    const nextStart = text.indexOf('[[', start + 2);
+    const limit = nextStart === -1 ? text.length : nextStart;
+    const end = text.lastIndexOf(']]', limit);
+    if (end === -1 || end <= start + 2) {
+      out += text.slice(i, start + 2);
+      i = start + 2;
+      continue;
+    }
+    out += text.slice(i, start);
+    let inner = text.slice(start + 2, end);
+    let setter = '';
+    // 目标名不会包含 ']['，出现即是 setter 分隔符
+    const mark = inner.lastIndexOf('][');
+    if (mark !== -1) {
+      setter = inner.slice(mark + 2).trim();
+      if (setter.endsWith(']')) setter = setter.slice(0, -1).trim();
+      inner = inner.slice(0, mark);
+    }
+    const link = splitLink(inner);
+    let setAttr = '';
+    if (setter) {
+      const safe = setter.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      setAttr = ' data-cb-set="' + safe + '"';
+    }
+    out += '<a href="javascript:void(0)" data-cb-go="' + link.target + '"' + setAttr + '>' + link.label + '</a>';
+    i = end + 2;
+  }
+  return out;
+}
+
 function renderText(text) {
   if (!text) return '';
   // Variable interpolation: {varname}
@@ -326,18 +660,8 @@ function renderText(text) {
     try { return new Function('return ' + expr)(); } catch(e) {}
     return match;
   });
-  // Links: [[text->passage]] or [[passage]]
-  text = text.replace(/\[\[([^\]]+?)\]\]/g, (match, inner) => {
-    let label, target;
-    if (inner.indexOf('->') !== -1) {
-      const parts = inner.split('->');
-      label = parts[0].trim();
-      target = parts.slice(1).join('->').trim();
-    } else {
-      label = target = inner.trim();
-    }
-    return '<a href="javascript:void(0)" data-cb-go="' + target + '">' + label + '</a>';
-  });
+  // 链接：[[文本->目标]] / [[文本->目标][set('flag', true); add('stat', 1)]]
+  text = renderLinks(text);
   // Blockquote (fork): lines starting with >
   text = text.replace(/^>\s*(.+)$/gm, '<div class="fork">$1</div>');
   // Headings
@@ -357,6 +681,11 @@ function renderText(text) {
 
 // ── Display ──
 function go(passageName) {
+  // 支持 javascript: 协议链接
+  if (passageName && passageName.indexOf('javascript:') === 0) {
+    try { new Function(passageName.slice(11))(); } catch(e) { console.error(e); }
+    return;
+  }
   const el = document.querySelector('tw-passage[id="passage-' + passageName + '"]');
   if (!el) {
     document.getElementById('page').innerHTML = '<article><p>Passage not found: ' + passageName + '</p></article>';
@@ -376,6 +705,10 @@ function go(passageName) {
   article.querySelectorAll('a[data-cb-go]').forEach(a => {
     a.addEventListener('click', function(e) {
       e.preventDefault();
+      const setter = this.getAttribute('data-cb-set');
+      if (setter) {
+        try { new Function(setter)(); } catch (err) { console.error('setter failed:', setter, err); }
+      }
       go(this.getAttribute('data-cb-go'));
     });
   });
@@ -387,7 +720,10 @@ function go(passageName) {
 function restart() {
   trail.length = 0;
   // Re-init state
-  Object.keys(state).forEach(k => delete state[k]);
+  Object.keys(state).forEach(k => {
+    delete state[k];
+    try { delete window[k]; } catch (e) {}
+  });
   // Set defaults from first passage
   const startEl = document.querySelector('tw-passage[name="Start"]');
   if (startEl) parsePassage(startEl.getAttribute('data-source') || '');
@@ -449,7 +785,8 @@ window.restart = restart;
 })();
 </script>
 <script>
-
+// Text2Game Twine Story JavaScript
+window.t2gCharacters = {"孟子": "#E8B4B8", "景春": "#B4D4E8", "公孙衍": "#B8E8B4", "张仪": "#E8D4B4"};
 </script>
 </body>
 </html>

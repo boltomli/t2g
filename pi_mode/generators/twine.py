@@ -453,6 +453,7 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             return None
 
         event_chars = event.get("characters", [])
+        order = event.get("order", event_idx + 1)
         chars_text, conflicts_text, rels_text = self._build_context_summary(
             event_chars, characters, conflicts, relationships
         )
@@ -465,7 +466,7 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
 
         cache_data = {"event": event, "prev_event": prev_event, "next_event": next_event,
                       "flags": introduced_flags}
-        cache_key = self.cache.get_cache_key(cache_data, prefix=f"twine_branch_v2_{event_idx}")
+        cache_key = self.cache.get_cache_key(cache_data, prefix=f"twine_branch_v3_{event_idx}")
         cached = self.cache.load_from_cache(cache_key)
         if cached:
             return cached
@@ -507,6 +508,9 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             if not isinstance(choices, list) or len(choices) < 2:
                 continue
 
+            # flag 按章加前缀：否则每章都叫 choice_a_flag，
+            # 前一章置 true 后会在后续章节的 [if] 回响里"粘住"（旧选择反复触发）
+            tag = f"ch{order:02d}"
             valid_choices = []
             for i, ch in enumerate(choices):
                 if not isinstance(ch, dict) or not ch.get("text"):
@@ -517,6 +521,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                 flag = re.sub(r"[^a-zA-Z0-9_]", "_", flag)
                 if not re.match(r"^[a-zA-Z_]", flag):
                     flag = "f_" + flag
+                if not flag.startswith(f"{tag}_"):
+                    flag = f"{tag}_{flag}"
                 valid_choices.append({
                     "id": cid,
                     "text": str(ch["text"])[:16],
@@ -646,6 +652,26 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             return ""
         return default_cond
 
+    def _pick_protagonist(self, analysis: Dict, characters: Dict) -> str:
+        """推主角：role 声明优先，否则取事件里出现次数最多的角色。
+
+        按 characters 列表顺序取第一个会选到配角（如《骆驼祥子》会选成刘四爷），
+        结局文案就会写成配角的命运。
+        """
+        for name, data in characters.items():
+            role = data.get("role", "")
+            if any(k in role for k in ("主角", "主人公")):
+                return name
+
+        counts: Dict[str, int] = {}
+        for event in analysis.get("events", []) or []:
+            for name in event.get("characters", []) or []:
+                if name in characters:
+                    counts[name] = counts.get(name, 0) + 1
+        if counts:
+            return max(counts.items(), key=lambda kv: kv[1])[0]
+        return next(iter(characters), "主角")
+
     def _build_ending_passages(self, analysis: Dict, characters: Dict,
                                 state: StoryState, outline: Dict,
                                 chapter_count: int) -> List[Dict]:
@@ -655,7 +681,7 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
         条件基于真实累积的 good_count / bad_count（由链接 setter 累加）。
         """
         char_list = list(characters.values())
-        main_name = char_list[0]["name"] if char_list else "主角"
+        main_name = self._pick_protagonist(analysis, characters) if char_list else "主角"
         world_name = (analysis.get("world") or {}).get("name", "")
         themes = analysis.get("themes") or outline.get("themes") or []
 

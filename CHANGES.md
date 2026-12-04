@@ -1,5 +1,41 @@
 # 更新日志
 
+## 2026-12-04 Twine 示例按新渲染器重生成 + 两个修复
+
+### 示例（`docs/`，GitHub Pages）
+
+| 文件 | 内容 | 规模 |
+|---|---|---|
+| `camel_xiangzi.html` | 骆驼祥子（前六章节选，改写为简体） | 16 章 · 3 结局 |
+| `mengzi_three_chapters.html` | 孟子三章 | 5 章 · 3 结局 |
+| `kongyiji_twine.html` | 孔乙己（新增） | 8 章 · 3 结局 |
+
+- 全部用当前 `twine.py` + `compile_twee.py`（内嵌 `MINIMAL_RUNTIME`）生成：
+  链接带 setter（`set('chNN_...', true)` / `add('good_count', 1)`）、
+  章节带 `[if]` 条件回响、末章进 `Ending_Router` 按真实计数分流
+- 分析阶段走新版 `prompts/analyze.txt`（事件含 location/time/present/tension/source_quote）
+- `docs/index.html` 描述与链接同步更新（原“16 章 / 9 章 4 结局”等旧数据已改）
+
+### 修复
+
+- **LLM 分支 flag 重名（Twine）**：每章 LLM 都按提示词示例输出 `choice_a_flag`，
+  前一章置 `true` 后，后续章节的 `[if]` 回响会被旧选择反复触发。
+  改为按章前缀 `chNN_<flag>`，分支缓存键升到 `twine_branch_v3`
+- **结局主角取 `characters[0]`**：角色表顺序不可靠，《骆驼祥子》会把结局写成
+  “刘四爷的命运”。改为 role 含“主角/主人公”优先，否则取事件中出现次数最多的角色
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `test_improvements.py` | 12/12（新增 flag 前缀、结局主角两项） |
+| `test_shared_and_generators.py` | 35/35 |
+| `test_vn_generator.py` | 13/13 |
+| 三份 HTML 自动试玩 | Node + linkedom：无 JS 错误，均能走到三种结局 |
+| `test_system.py` | 14/15；`模拟分析` 项因 `uv run python` 要装 CPython 3.15.2 失败，与本次改动无关 |
+
+---
+
 ## 2026-07-06 文档：Ink 迁移评估（仅文档，无代码改动）
 
 - `docs/IMPROVEMENTS.md` 新增 **§10 Ink 评估（结论：暂不实施）**

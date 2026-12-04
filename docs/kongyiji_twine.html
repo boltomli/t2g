@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>鲁镇</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #1a1a2e;
+  color: #e0e0e0;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Georgia', serif;
+  font-size: 18px;
+  line-height: 1.8;
+}
+#page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+.passage h2 {
+  color: #e8d4b4;
+  border-bottom: 1px solid #333;
+  padding-bottom: 0.5rem;
+  margin: 1.5rem 0 0.8rem;
+}
+.passage h3 { color: #e8d4b4; margin: 1rem 0 0.5rem; }
+.passage p { margin: 0.6rem 0; }
+.passage a {
+  color: #b4d4e8;
+  text-decoration: none;
+  border-bottom: 1px dotted #b4d4e8;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+.passage a:hover {
+  color: #e8b4b8;
+  border-bottom-color: #e8b4b8;
+}
+.passage hr {
+  border: none;
+  border-top: 1px solid #333;
+  margin: 2rem 0;
+}
+.passage .fork {
+  margin: 0.5rem 0;
+}
+.passage .fork a {
+  display: block;
+  padding: 0.8rem 1.2rem;
+  background: rgba(180, 212, 232, 0.08);
+  border: 1px solid rgba(180, 212, 232, 0.2);
+  border-radius: 6px;
+  border-bottom: 1px solid rgba(180, 212, 232, 0.2);
+  transition: all 0.25s;
+}
+.passage .fork a:hover {
+  background: rgba(180, 212, 232, 0.15);
+  border-color: rgba(180, 212, 232, 0.4);
+  transform: translateX(4px);
+}
+.passage strong { color: #e8d4b4; }
+.tw-passage { display: none; }
+#passage-display { display: block; }
+/* Text2Game Twine Story Styles */
+body {
+  background: #1a1a2e;
+  color: #e0e0e0;
+}
+
+#page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* 段落标题 */
+.passage h1, .passage h2 {
+  color: #e8d4b4;
+  border-bottom: 1px solid #333;
+  padding-bottom: 0.5rem;
+}
+
+/* 链接样式 */
+a {
+  color: #b4d4e8;
+  text-decoration: none;
+  border-bottom: 1px dotted #b4d4e8;
+  transition: all 0.2s;
+}
+a:hover {
+  color: #e8b4b8;
+  border-bottom-color: #e8b4b8;
+}
+
+/* Fork 选项 */
+.fork a {
+  display: block;
+  padding: 0.8rem 1.2rem;
+  margin: 0.5rem 0;
+  background: rgba(180, 212, 232, 0.08);
+  border: 1px solid rgba(180, 212, 232, 0.2);
+  border-radius: 6px;
+  border-bottom: none;
+  transition: all 0.25s;
+}
+.fork a:hover {
+  background: rgba(180, 212, 232, 0.15);
+  border-color: rgba(180, 212, 232, 0.4);
+  transform: translateX(4px);
+}
+
+/* 角色名着色 */
+.speaker-narrator { color: #999; font-style: italic; }
+.speaker-character { color: #e8b4b8; font-weight: bold; }
+
+/* 章节分隔 */
+hr {
+  border: none;
+  border-top: 1px solid #333;
+  margin: 2rem 0;
+}
+
+/* 结局标题 */
+.ending-title {
+  text-align: center;
+  font-size: 1.5rem;
+  color: #e8d4b4;
+  margin: 2rem 0;
+}
+
+/* 知识碎片 */
+.knowledge-box {
+  background: rgba(232, 212, 180, 0.08);
+  border-left: 3px solid #e8d4b4;
+  padding: 1rem;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+</style>
+</head>
+<body>
+<div id="page">
+  <article></article>
+</div>
+<tw-storydata style="display:none">
+<tw-passage id="passage-Start" name="Start" data-source="config:
+  page-transition: fade
+story.initialPassage: 'Start'
+good_count: 0
+bad_count: 0
+--
+
+*市井酒店里不断爆出笑声，笑声背后是冷漠、麻木与悲凉。*
+
+**【设定】**
+- 时代：清末民初（故事发生在二十多年前的鲁镇，文末署一九一九年三月）
+- 地点：鲁镇镇口咸亨酒店
+
+&gt; 酒店按身份分等：短衣帮在柜外站着喝，长衫主顾进隔壁房坐喝；科举功名与身份体面被看重，贫困落魄者常遭取笑。
+
+一个落魄读书人在鲁镇咸亨酒店里被众人取笑、最终消逝的悲剧世界。
+
+**【人物】**
+- **孔乙己** — 落魄书生；后沦为被打折腿、用手走路的乞讨者（迂腐清高、好喝懒做、穷困潦倒）
+- **我** — 咸亨酒店伙计，专管温酒（年少、旁观者、单调无聊）
+- **掌柜** — 咸亨酒店掌柜（精明、冷漠、势利）
+- **丁举人** — 当地举人、乡绅（有权势、严酷）
+- **酒客** — 咸亨酒店短衣帮顾客、看客（爱起哄、麻木、势利）
+
+---
+
+*故事，从这里开始……*
+
+[[开始-&gt;Chapter_01]]"></tw-passage>
+<tw-passage id="passage-Chapter_01" name="Chapter_01" data-source="## 孔乙己到店，众人取笑新伤疤
+
+咸亨酒店的柜台前挤满了短衣帮的酒客，热酒的白气混着汗味在空气里浮。我正低头温酒，忽听门口一阵哄笑——孔乙己来了。他青白脸上皱纹间夹着几道新伤，那件又脏又破的长衫照旧穿在身上，站在柜台外，排出九文大钱。
+
+「温两碗酒，要一碟茴香豆。」他声音不高，却清清楚楚。旁边一个酒客故意高声嚷道：「孔乙己，你脸上又添上新伤疤了！」众人便一齐笑起来。孔乙己不答，只把眼望向别处，手指在柜台上轻轻敲着。
+
+我舀酒时偷眼看他，那伤疤在热气里泛着暗红。酒客们还在笑，有人拍着桌子，有人挤眉弄眼。孔乙己终于转过头来，嘴唇动了动，像要说什么，却又咽了回去，只把茴香豆碟子往自己面前挪了挪。
+
+---
+
+&gt; [[跟着众人笑出声-&gt;Chapter_02][add('bad_count', 1); set('ch01_laughed_with_crowd', true)]]
+*笑一笑，这差事才不显得那么闷。*
+
+&gt; [[低头温酒不作声-&gt;Chapter_02][set('ch01_stayed_silent', true)]]
+*笑不笑，他都是那个孔乙己。*
+
+&gt; [[把酒碗推得近些-&gt;Chapter_02][add('good_count', 1); set('ch01_served_kindly', true)]]
+*手上利索些，也算给他留点体面。*"></tw-passage>
+<tw-passage id="passage-Chapter_02" name="Chapter_02" data-source="## 窃书不能算偷的争辩
+
+那酒客把酒碗往柜台上一顿，故意拖长了声调，让满座都听得见：「孔乙己，你一定又偷了人家的东西了！」他斜着眼，又添一句，「前天我亲眼见你偷了何家的书，吊着打呢。」
+
+孔乙己的脸一下子涨红了，皱纹里那道新伤疤也跟着泛出暗红，额上的青筋条条绽出。他把酒碗按在柜上，声音发紧：「窃书不能算偷……窃书！……读书人的事，能算偷么？」接着便是一串之乎者也，「君子固穷」之类，越说越急，越急越难懂。
+
+哄笑声从四面涌起来，有人拍着大腿，有人笑得直不起腰。我提着酒壶立在柜台后，热气扑在脸上，壶里的酒还在咕嘟作响——笑与不笑，都只在一念之间，而孔乙己的青白脸色正一寸寸灰下去。
+
+[if ch01_laughed_with_crowd == 1]
+这笑我先前已经笑过一回了，此刻再笑，喉咙里格外顺当，仿佛这店里的快活本就该有我一份。孔乙己的目光在人堆里掠过，未曾在我脸上停留。
+[/if]
+
+[if ch01_stayed_silent == 1]
+我抿着嘴没动。上一回他排出九文大钱时我便没作声，如今这沉默已是熟门熟路，只是酒壶提在手里，比先前沉些。
+[/if]
+
+[if ch01_served_kindly == 1]
+孔乙己争辩的间隙，眼睛往柜台这边扫了一下，像在找什么。他大约还记得方才那碗酒是怎么温的、怎么递的，神色里透出一点不肯认输的恳切。
+[/if]
+
+---
+
+&gt; [[跟着笑出声来-&gt;Chapter_03][set('ch02_joined_laughter', true)]]
+*众人都笑了，我若也笑，便算是这店里的一份子。*
+
+&gt; [[低头只管温酒，不作声-&gt;Chapter_03][set('ch02_kept_silent', true)]]
+*不笑也不劝，只当没听见——这差事本就单调无聊。*
+
+&gt; [[把温好的酒悄悄推近他-&gt;Chapter_03][add('good_count', 1); set('ch02_offered_kindness', true)]]
+*酒既已温好，推到跟前便是——他或许根本不会留意。*"></tw-passage>
+<tw-passage id="passage-Chapter_03" name="Chapter_03" data-source="## 被问未中秀才而颓唐
+
+酒碗见了底，孔乙己的脸色渐渐复原，青筋也退了下去。那人却不放过他，斜着眼又高声问：「孔乙己，你当真认识字么？」孔乙己显出不屑置辩的神气，把长衫袖子一拢，仿佛这话不值一答。那人便接着道：「你怎的连半个秀才也捞不到呢？」
+
+这一句像针扎在旧疮上。孔乙己的脸忽然笼上一层灰色，嘴角抽动，嘴里冒出一串之乎者也，什么「君子固穷」、什么「命也」——却没一句成句的。众人便都哄笑起来，笑声从柜台内一直涨到店门外。
+
+我低着头温酒，铜壶烫手，热气糊了眼睛。快活的空气里，我也被熏着，手指在壶柄上收紧了些。孔乙己把长指甲在柜面上敲了两下，像是要敲出个说法来，可谁也听不清他在辩什么。
+
+[if ch02_joined_laughter == 1]
+上一回我已经跟着笑过一场，这一回笑意来得更顺口，几乎不必等众人开口，我的嘴角先动了。
+[/if]
+
+[if ch02_kept_silent == 1]
+上一回我咬着嘴没出声，这一回那笑声涌到喉头，我又一次把它咽了回去，喉咙里发涩。
+[/if]
+
+[if ch02_offered_kindness == 1]
+孔乙己说话时眼睛往柜台这边瞟了一眼，仿佛还记得上一回那点不声张的照应，等着我再给一次。
+[/if]
+
+[if ch01_served_kindly == 1]
+我给他温酒时多加过一分热，此刻那点热仿佛还留在壶柄上，叫我看着他涨灰的脸，心里不大自在。
+[/if]
+
+---
+
+&gt; [[跟着众人笑出声-&gt;Chapter_04][add('bad_count', 1); set('ch03_joined_mockery', true)]]
+*笑一笑，这半日便不那样长了；只是这笑也把我算进了那堆人里。*
+
+&gt; [[低头温酒，装作没听见-&gt;Chapter_04][set('ch03_silent_pour', true)]]
+*壶里的酒还热着，多做一事便多一错，站远些总归稳妥。*
+
+&gt; [[把酒递过去，低声岔开话-&gt;Chapter_04][add('good_count', 1); set('ch03_quiet_deflect', true)]]
+*问一句字怎么写，或许能替他把这灰脸掩一掩——只怕连我也被笑。*"></tw-passage>
+<tw-passage id="passage-Chapter_04" name="Chapter_04" data-source="## 考小伙计茴字写法
+
+孔乙己见酒客们只顾哄笑，便不再与他们搭话，转过身来，隔着柜台朝我招了招手。
+
+「你读过书么？」他问。我略点一点头。他便凑近些，压低了声音，仿佛要传授什么了不得的秘密：「茴字，怎样写的？」
+
+我认得他是在考我，又觉着这问题无聊，随口答道：「草头底下一个来回的回字。」孔乙己眼睛忽然亮了，用指甲在柜台上蘸着酒水画了一道：「对呀对呀！……回字有四样写法，你知道么？」
+
+我愈不耐烦，心想一个偷书的穷酸，也配来考我。便努着嘴，转身去温我的酒，走远了几步。
+
+[if ch03_quiet_deflect == 1]
+我记起上一回他问秀才的事，是我把话头岔开的。这回他又凑上来，倒像是认准了我这柜台边的人好说话。
+[/if]
+
+[if ch03_joined_mockery == 1]
+方才跟着众人笑他的那股劲还没散，这会儿他倒一本正经来考我，我嘴角忍不住又要往上翘。
+[/if]
+
+---
+
+&gt; [[折回柜台问那第四样写法-&gt;Chapter_05][set('ch04_asked_fourth_way', true)]]
+*反正闲着也是闲着，瞧他到底能说出什么花样来。*
+
+&gt; [[不回头，只管温自己的酒-&gt;Chapter_05][add('bad_count', 1); set('ch04_ignored_him', true)]]
+*他那些之乎者也，听多了更叫人心烦。*
+
+&gt; [[嘴上应着，手里照旧温酒-&gt;Chapter_05][set('ch04_half_listened', true)]]
+*敷衍一句便罢，既不得罪，也不当真。*"></tw-passage>
+<tw-passage id="passage-Chapter_05" name="Chapter_05" data-source="## 给邻舍孩子分茴香豆
+
+有几回，邻舍的孩子听得笑声，也赶热闹来，围住了孔乙己。他便给他们茴香豆吃，一人一颗。孩子们吃完，眼睛仍望着碟子，不肯散。孔乙己着了慌，伸开五指将碟子罩住，弯腰下去说道：「不多了，我已经不多了。」直起身又看一看豆，自己摇头说：「不多不多！多乎哉？不多也。」于是这一群孩子都在笑声里走散了。
+
+我立在柜台里，看着这一幕。孔乙己的窘态引得几个酒客也转过脸来笑。他罩着碟子的手半天没松开，仿佛那几颗豆就是他的全部体面。
+
+「孔乙己，你当真认得字么？」一个酒客偏要高声问。孔乙己抬起头，脸上又添了新伤，却仍正色道：「自然认得，我教小伙计写茴字，他还听不大懂呢。」众人又笑。他看看我，眼里竟还有几分恳切。
+
+[if ch04_asked_fourth_way == 1]
+我忽然想起他前番考我回字四样写法时的神气，那时我努着嘴走远了。此刻他罩着碟子的手，倒和那日蘸了酒在柜上写字的指头一个模样。
+[/if]
+
+[if ch04_half_listened == 1]
+我记起他教我写账的话，半信半疑地听过。如今看他被孩子们围着，倒真像个教书先生在分豆，只是这学堂寒酸得叫人笑。
+[/if]
+
+---
+
+&gt; [[替孔乙己解围-&gt;Chapter_06][add('good_count', 1); set('ch05_deflected_for_kong', true)]]
+*他方才还肯教我写字，我何不岔开话头？*
+
+&gt; [[随众人笑他窘态-&gt;Chapter_06][add('bad_count', 1); set('ch05_laughed_at_kong', true)]]
+*大家都笑，我若绷着脸反倒显得古怪。*
+
+&gt; [[默不作声温我的酒-&gt;Chapter_06][set('ch05_silent_again', true)]]
+*多一事不如少一事，他终究是别人的笑料。*"></tw-passage>
+<tw-passage id="passage-Chapter_06" name="Chapter_06" data-source="## 中秋前听说孔乙己被打折腿
+
+中秋前的两三天，掌柜正结账，忽然取下粉板，眯着眼看了半晌，说：「孔乙己长久没有来了。还欠十九个钱呢！」一个喝酒的人放下酒碗，冷笑道：「他怎么会来？……他打折了腿了。」掌柜只哦了一声，仍旧慢慢算账。
+
+那酒客来了兴头，把身子探过来：「他总仍旧是偷。这一回，是自己发昏，竟偷到丁举人家里去了。先写服辩，后来是打，打了大半夜，再打折了腿。」我一边温酒，一边听着，手里的铜壶忽然觉得沉了些。
+
+掌柜拨着算盘，头也不抬：「后来怎么样？」「怎么样？谁晓得？许是死了。」酒客说完，仰头把酒喝干，抹了抹嘴。店里静了一瞬，又响起算盘珠子清脆的响声。
+
+[if ch05_deflected_for_kong == 1]
+你想起上回替孔乙己挡过一句，心里那点不忍又浮上来，便更觉得这「许是死了」四个字刺耳。
+[/if]
+
+[if ch03_joined_mockery == 1]
+你记起自己也曾跟着笑过他偷书，此刻听人说他被打折了腿，那笑声忽然像堵在喉咙里。
+[/if]
+
+---
+
+&gt; [[低声问酒客详情-&gt;Chapter_07][set('ch06_asked_details', true)]]
+*他到底怎样了？话到嘴边又咽下*
+
+&gt; [[默默温酒不搭话-&gt;Chapter_07][set('ch06_silent_pour', true)]]
+*十九个钱，一条命，算盘珠子响着*
+
+&gt; [[替孔乙己说句好话-&gt;Chapter_07][add('good_count', 1); set('ch06_spoke_for_kong', true)]]
+*他毕竟从不拖欠，只是运气差些*"></tw-passage>
+<tw-passage id="passage-Chapter_07" name="Chapter_07" data-source="## 初冬孔乙己用手走来喝酒
+
+中秋过后，天气一天冷似一天，看看将近初冬。那天下半天，店里没有客人，我合着眼在柜台里站着。忽然听得一个声音，「温一碗酒。」这声音极低，却有些耳熟。我站起来向外一望，却不见人。再仔细看时，才见孔乙己在柜台底下，对着门槛坐着。
+
+他脸上黑而且瘦，已经不成样子；穿一件破夹袄，盘着两腿，下面垫一个蒲包，用草绳在肩上挂住。见了我，又说道：「温一碗酒。」掌柜也伸出头去，一面说：「孔乙己么？你还欠十九个钱呢！」孔乙己很颓唐地仰面答道：「这……下回还清罢。这一回是现钱，酒要好。」
+
+掌柜仍然同平常一样，笑着对他说：「孔乙己，你又偷了东西了！」但这回他不十分分辩，单说一句：「不要取笑！」「取笑？要是不偷，怎么会打断腿？」孔乙己低声说道：「跌断，跌，跌……」他的眼色，很像恳求掌柜，不要再提。此时已经聚集了几个人，便和掌柜都笑了。我温了酒，正要端出去，忽见他的两只手满是泥——原来他便用这手一路走来的。
+
+[if ch06_spoke_for_kong == 1]
+掌柜说完，先斜眼看了我一下，仿佛记得上回我替这人说过话；这一眼比嘲笑更叫人难受。
+[/if]
+
+[if ch05_laughed_at_kong == 1]
+我原想跟着笑，可笑声到喉咙口忽然噎住，眼前只剩那两只糊满泥的手，撑着地。
+[/if]
+
+[if ch03_silent_pour == 1]
+温酒的手早已熟练，壶在热水里转了两转，我自己也说不清，这是本分，还是别的什么。
+[/if]
+
+---
+
+&gt; [[蹲下身，把酒递到他手里-&gt;Chapter_08][add('good_count', 1); set('ch07_knelt_to_serve', true)]]
+*蹲下来，我就同他一般高了，不必俯视他。*
+
+&gt; [[跟着众人笑，把酒搁在门槛上-&gt;Chapter_08][add('bad_count', 1); set('ch07_laughed_again', true)]]
+*笑了，便不算外人；只是那泥手总在眼前。*
+
+&gt; [[沉默温酒，悄悄斟得满些-&gt;Chapter_08][set('ch07_silent_full_pour', true)]]
+*谁也不必谢谁，掌柜瞧见也不过扣几文工钱。*"></tw-passage>
+<tw-passage id="passage-Chapter_08" name="Chapter_08" data-source="## 孔乙己不再出现，被推测死去
+
+年关到了。掌柜取下粉板，用指头在那行粉笔字上弹了两下——「孔乙己 十九文」。他朝空荡荡的柜台下努一努嘴：「孔乙己还欠十九个钱呢！」没有人应声。有个酒客呷了口酒，笑道：「怕是早已冻死在哪个墙根下了。」满座便又笑起来，笑声照例很响，落下来却什么也没有砸着。
+
+到了第二年的端午，掌柜又取下粉板，又说了一遍「还欠十九个钱」。中秋他没有说。再到年关，粉板上那行字被酒气和水汽洇得发白，掌柜拿抹布按上去，擦掉半截，忽然停手，把粉板挂回了原处。
+
+我温我的酒。壶盖掀开，白汽升起来，又散掉。我总记得他最后坐在门槛上、用手慢慢走去的模样——那手，原是用来写字的。自此以后，又长久没有看见孔乙己。我到现在终于没有见——大约孔乙己的确死了。
+
+粉板还挂在原处，半截字迹半明半暗，像一个人走到巷口又没走出去。
+
+[if ch07_knelt_to_serve == 1]
+你曾蹲下身去，与他平齐地把那碗酒递到他手里。如今柜台下空着，那个需要人蹲下的高度，再没有人来填。
+[/if]
+
+[if ch07_laughed_again == 1]
+那日你随众人笑出了声。此刻酒客的笑又起，你忽然分不清自己当初笑的是他，还是笑给掌柜看的。
+[/if]
+
+[if ch06_spoke_for_kong == 1]
+你曾替他分辩过一句。粉板上的字迹一年年淡下去，你却还记得那回替他说话时，他眼里忽然亮起的那一点光。
+[/if]
+
+[if ch04_asked_fourth_way == 1]
+你曾问过他茴字还有没有第四样写法。他那时极高兴，说「回字有四样写法，你知道么？」——如今再没有人能答你这句话了。
+[/if]
+
+---
+
+&gt; [[掏出十九文替他还账-&gt;Ending_Router][add('good_count', 1); set('ch08_paid_debt', true)]]
+*这钱够我吃半个月。账一清，粉板上就再没有他了。*
+
+&gt; [[求掌柜留着那行字-&gt;Ending_Router][set('ch08_kept_name', true)]]
+*话一出口就要挨骂。可擦干净了，谁还记得他来过。*
+
+&gt; [[追问酒客谁最后见过他-&gt;Ending_Router][set('ch08_asked_around', true)]]
+*问下去也未必有答案，倒要先挨一顿数落。*"></tw-passage>
+<tw-passage id="passage-Ending_Router" name="Ending_Router" data-source="## 你的选择
+
+{story.state.get('good_count', 0)} 次坚守，{story.state.get('bad_count', 0)} 次退让。
+
+---
+
+[if bad_count &gt;= 3]
+## ═══ 堕落结局 ═══
+
+孔乙己在关键处一次次选择了退让与回避。
+
+孔乙己的命运，最终落在了「科举制度下落魄读书人的悲剧」之上。
+
+*而鲁镇依旧如常。*
+
+[else]
+[if good_count &gt;= 3]
+## ═══ 希望结局 ═══
+
+孔乙己在关键处一次次选择了不退让。
+
+孔乙己的命运，最终落在了「科举制度下落魄读书人的悲剧」之上。
+
+*而鲁镇依旧如常。*
+
+[else]
+## ═══ 平凡结局 ═══
+
+孔乙己在两难之间走完了整个故事。
+
+孔乙己的命运，最终落在了「科举制度下落魄读书人的悲剧」之上。
+
+*而鲁镇依旧如常。*
+
+[/if]
+[/if]
+
+---
+
+[[重新开始-&gt;Start]]"></tw-passage>
+<tw-passage id="passage-Ending_Good" name="Ending_Good" data-source="## ═══ 希望结局 ═══
+
+孔乙己在关键处一次次选择了不退让。
+
+孔乙己的命运，最终落在了「科举制度下落魄读书人的悲剧」之上。
+
+*而鲁镇依旧如常。*
+
+---
+
+[[重新开始-&gt;Start]]"></tw-passage>
+<tw-passage id="passage-Ending_Normal" name="Ending_Normal" data-source="## ═══ 平凡结局 ═══
+
+孔乙己在两难之间走完了整个故事。
+
+孔乙己的命运，最终落在了「科举制度下落魄读书人的悲剧」之上。
+
+*而鲁镇依旧如常。*
+
+---
+
+[[重新开始-&gt;Start]]"></tw-passage>
+<tw-passage id="passage-Ending_Bad" name="Ending_Bad" data-source="## ═══ 堕落结局 ═══
+
+孔乙己在关键处一次次选择了退让与回避。
+
+孔乙己的命运，最终落在了「科举制度下落魄读书人的悲剧」之上。
+
+*而鲁镇依旧如常。*
+
+---
+
+[[重新开始-&gt;Start]]"></tw-passage>
+<tw-passage id="passage-Knowledge_World" name="Knowledge_World" data-source="## 关于这个世界
+
+一个落魄读书人在鲁镇咸亨酒店里被众人取笑、最终消逝的悲剧世界。
+
+酒店按身份分等：短衣帮在柜外站着喝，长衫主顾进隔壁房坐喝；科举功名与身份体面被看重，贫困落魄者常遭取笑。
+
+---
+
+{back link}"></tw-passage>
+<tw-passage id="passage-Knowledge_孔乙己" name="Knowledge_孔乙己" data-source="## 关于 孔乙己
+
+**落魄书生；后沦为被打折腿、用手走路的乞讨者**
+
+读过书但未进学，不会营生，愈过愈穷；写得一笔好字，替人钞书，却因好喝懒做常连书纸笔砚一起失踪；没有法便偶然偷窃。在咸亨酒店从不拖欠酒钱，被众人取笑仍争辩读书人的体面；偷到丁举人家被打折腿，初冬坐着蒲包用手走来喝酒，此后失踪，被推测死去。
+
+---
+
+{back link}"></tw-passage>
+<tw-passage id="passage-Knowledge_我" name="Knowledge_我" data-source="## 关于 我
+
+**咸亨酒店伙计，专管温酒**
+
+十二岁起在镇口咸亨酒店当伙计。掌柜嫌我样子傻，怕侍候不了长衫主顾，先让我在外面做事；后又嫌我干不了，改为专管温酒。酒店生活单调无聊，只有孔乙己到店才可以笑几声，所以至今还记得他。
+
+---
+
+{back link}"></tw-passage>
+<tw-passage id="passage-Knowledge_掌柜" name="Knowledge_掌柜" data-source="## 关于 掌柜
+
+**咸亨酒店掌柜**
+
+嫌我样子傻，先让我在外面做事，后改为专管温酒；对孔乙己欠的十九个钱反复念叨，也常拿孔乙己偷东西、未中秀才等事引人发笑。
+
+---
+
+{back link}"></tw-passage>
+
+</tw-storydata>
+<script>
+(function(){
+'use strict';
+
+// ── State ──
+const state = {};
+const trail = [];
+
+function get(name) {
+  if (name.indexOf('.') === -1) return state[name];
+  return name.split('.').reduce((o,k) => o && o[k], state);
+}
+
+// Chapbook-compatible story object
+window.story = {
+  state: {
+    get: function(name, defaultVal) {
+      const v = get(name);
+      return v !== undefined ? v : (defaultVal !== undefined ? defaultVal : undefined);
+    },
+    set: function(name, value) { set(name, value); },
+    has: function(name) { return get(name) !== undefined; }
+  },
+  hasPassage: function(name) {
+    return document.querySelector('tw-passage[name="' + name + '"]') !== null;
+  }
+};
+
+function set(name, value) {
+  const parts = name.split('.');
+  let obj = state;
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (!obj[parts[i]]) obj[parts[i]] = {};
+    obj = obj[parts[i]];
+  }
+  obj[parts[parts.length-1]] = value;
+  // 顶层变量同时挂到 window，使 [if good_count >= 2] 这类裸标识符条件可求值
+  if (parts.length === 1) {
+    try { window[name] = value; } catch (e) {}
+  }
+}
+
+function add(name, delta) {
+  const cur = get(name);
+  set(name, (typeof cur === 'number' ? cur : 0) + delta);
+}
+
+// 供链接 setter（[[文本->目标][set('flag', true)]]）使用
+window.set = set;
+window.add = add;
+window.get = get;
+
+// ── Passage parsing ──
+function parsePassage(source) {
+  const result = { vars: [], blocks: [] };
+  const parts = source.split(/^--$/m);
+  let varSection = null, bodySection = source;
+
+  if (parts.length >= 2) {
+    varSection = parts[0];
+    bodySection = parts.slice(1).join('\n--\n');
+  }
+
+  // Parse vars (lines before --)
+  if (varSection !== null) {
+    let inConfig = false;
+    varSection.split('\n').forEach(line => {
+      line = line.trim();
+      if (!line) { inConfig = false; return; }
+      // config: section header - skip indented lines after it
+      if (line === 'config:') { inConfig = true; return; }
+      if (inConfig && line.startsWith(' ')) return; // indented under config:
+      inConfig = false;
+      // config.X: value lines (top-level config)
+      if (line.startsWith('config.')) {
+        const m = line.match(/^config\.([\w.]+)\s*:\s*(.+)$/);
+        if (m) try { set('config.' + m[1], new Function('return ' + m[2])()); } catch(e) {}
+        return;
+      }
+      const colonIdx = line.indexOf(':');
+      if (colonIdx === -1) return;
+      const varName = line.substring(0, colonIdx).trim();
+      let varValue = line.substring(colonIdx + 1).trim();
+      // Handle conditional: name (condition): value
+      const condMatch = varName.match(/^(.+?)\s*\((.+)\)\s*$/);
+      if (condMatch) {
+        try { if (new Function('return ' + condMatch[2])()) set(condMatch[1], new Function('return ' + varValue)()); } catch(e) {}
+      } else {
+        try { set(varName, new Function('return ' + varValue)()); } catch(e) { set(varName, varValue); }
+      }
+    });
+  }
+
+  // Split body into blocks (text and modifiers)
+  // 块级修饰符必须独占一行：[if cond] / [unless cond] / [else] / [/if] / [/]
+  const modifierPattern = /^[ \t]*\[(\/?(?:if|unless|else)\b[^\]]*)\][ \t]*$/gm;
+  let match, lastIndex = 0;
+  const rawBlocks = [];
+
+  while ((match = modifierPattern.exec(bodySection)) !== null) {
+    if (match.index > lastIndex) {
+      rawBlocks.push({ type: 'text', content: bodySection.substring(lastIndex, match.index) });
+    }
+    rawBlocks.push({ type: 'modifier', content: match[1] });
+    lastIndex = modifierPattern.lastIndex;
+  }
+  if (lastIndex < bodySection.length) {
+    rawBlocks.push({ type: 'text', content: bodySection.substring(lastIndex) });
+  }
+
+  // Process modifiers and build final blocks
+  let conditionStack = []; // stack of {active} for nested [if]/[/if]
+
+  // 有效状态 = 整栈全部为真（嵌套在假块里的真条件不得泄漏出文本）
+  const effective = () => conditionStack.every(c => c.active);
+
+  rawBlocks.forEach(block => {
+    if (block.type === 'modifier') {
+      const mod = block.content.trim();
+      // Closing tag [/if] [/unless] [/]
+      if (mod === '/if' || mod === '/unless' || mod === '/') {
+        conditionStack.pop();
+        return;
+      }
+      const ifMatch = mod.match(/^if\s+(.+)$/);
+      const unlessMatch = mod.match(/^unless\s+(.+)$/);
+      const elseMatch = mod.match(/^else$/);
+
+      if (elseMatch) {
+        if (conditionStack.length > 0) {
+          conditionStack[conditionStack.length - 1].active = !conditionStack[conditionStack.length - 1].active;
+        }
+      } else if (ifMatch) {
+        let result = false;
+        try { result = new Function('return ' + ifMatch[1])(); } catch(e) {}
+        conditionStack.push({ active: !!result });
+      } else if (unlessMatch) {
+        let result = false;
+        try { result = new Function('return ' + unlessMatch[1])(); } catch(e) {}
+        conditionStack.push({ active: !result });
+      }
+    } else {
+      // Text block: render only if every enclosing condition is true
+      if (!effective()) return;
+      if (block.content.trim()) {
+        result.blocks.push({ type: 'text', content: processInlineModifiers(block.content) });
+      }
+    }
+  });
+
+  return result;
+}
+
+// Process inline [if]...[/if] or [if]...[/] within a text block
+function processInlineModifiers(text) {
+  // [if cond]...[/if] or [if cond]...[/]
+  return text.replace(/\[if\s+([^\]]+)\]([\s\S]*?)\[(?:\/if|\/)\]/g, (match, cond, body) => {
+    try {
+      if (!new Function('return ' + cond)()) return '';
+    } catch(e) { return ''; }
+    return body.replace(/\[else\]/g, '');
+  }).replace(/\[unless\s+([^\]]+)\]([\s\S]*?)\[(?:\/unless|\/)\]/g, (match, cond, body) => {
+    try {
+      if (new Function('return ' + cond)()) return '';
+    } catch(e) { return ''; }
+    return body.replace(/\[else\]/g, '');
+  });
+}
+
+// ── Markdown-like rendering ──
+function splitLink(inner) {
+  if (inner.indexOf('->') !== -1) {
+    const parts = inner.split('->');
+    return { label: parts[0].trim(), target: parts.slice(1).join('->').trim() };
+  }
+  const t = inner.trim();
+  return { label: t, target: t };
+}
+
+// 链接解析：支持 [[文本->目标]] 与 [[文本->目标][set('flag', true); add('stat', 1)]]
+// 用扫描而非正则：内部 setter 的 ] 与终止符 ]] 容易混淆
+function renderLinks(text) {
+  let out = '';
+  let i = 0;
+  while (true) {
+    const start = text.indexOf('[[', i);
+    if (start === -1) { out += text.slice(i); break; }
+    const nextStart = text.indexOf('[[', start + 2);
+    const limit = nextStart === -1 ? text.length : nextStart;
+    const end = text.lastIndexOf(']]', limit);
+    if (end === -1 || end <= start + 2) {
+      out += text.slice(i, start + 2);
+      i = start + 2;
+      continue;
+    }
+    out += text.slice(i, start);
+    let inner = text.slice(start + 2, end);
+    let setter = '';
+    // 目标名不会包含 ']['，出现即是 setter 分隔符
+    const mark = inner.lastIndexOf('][');
+    if (mark !== -1) {
+      setter = inner.slice(mark + 2).trim();
+      if (setter.endsWith(']')) setter = setter.slice(0, -1).trim();
+      inner = inner.slice(0, mark);
+    }
+    const link = splitLink(inner);
+    let setAttr = '';
+    if (setter) {
+      const safe = setter.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      setAttr = ' data-cb-set="' + safe + '"';
+    }
+    out += '<a href="javascript:void(0)" data-cb-go="' + link.target + '"' + setAttr + '>' + link.label + '</a>';
+    i = end + 2;
+  }
+  return out;
+}
+
+function renderText(text) {
+  if (!text) return '';
+  // Variable interpolation: {varname}
+  text = text.replace(/\{([^}]+)\}/g, (match, expr) => {
+    expr = expr.trim();
+    if (expr === 'back link') {
+      if (trail.length > 1) {
+        const prev = trail[trail.length - 2];
+        return '<a href="javascript:void(0)" data-cb-go="' + prev + '">Back</a>';
+      }
+      return '<a href="javascript:void(0)" data-cb-go="' + trail[0] + '">Back</a>';
+    }
+    const val = get(expr);
+    if (val !== undefined) return val;
+    // Try evaluating as JS expression (e.g. story.state.get('x', 0))
+    try { return new Function('return ' + expr)(); } catch(e) {}
+    return match;
+  });
+  // 链接：[[文本->目标]] / [[文本->目标][set('flag', true); add('stat', 1)]]
+  text = renderLinks(text);
+  // Blockquote (fork): lines starting with >
+  text = text.replace(/^>\s*(.+)$/gm, '<div class="fork">$1</div>');
+  // Headings
+  text = text.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
+  text = text.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
+  // Bold
+  text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  // Italic
+  text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  // Horizontal rule
+  text = text.replace(/^---+$/gm, '<hr>');
+  // Line breaks
+  text = text.replace(/\n\n/g, '</p><p>');
+  text = text.replace(/\n/g, '<br>');
+  return '<p>' + text + '</p>';
+}
+
+// ── Display ──
+function go(passageName) {
+  // 支持 javascript: 协议链接
+  if (passageName && passageName.indexOf('javascript:') === 0) {
+    try { new Function(passageName.slice(11))(); } catch(e) { console.error(e); }
+    return;
+  }
+  const el = document.querySelector('tw-passage[id="passage-' + passageName + '"]');
+  if (!el) {
+    document.getElementById('page').innerHTML = '<article><p>Passage not found: ' + passageName + '</p></article>';
+    return;
+  }
+  trail.push(passageName);
+
+  const source = el.getAttribute('data-source') || el.textContent || '';
+  const parsed = parsePassage(source);
+  let html = '';
+  parsed.blocks.forEach(b => { html += renderText(b.content); });
+
+  const article = document.querySelector('#page article') || document.querySelector('#page');
+  article.innerHTML = '<tw-passage class="passage" id="passage-display">' + html + '</tw-passage>';
+
+  // Bind links
+  article.querySelectorAll('a[data-cb-go]').forEach(a => {
+    a.addEventListener('click', function(e) {
+      e.preventDefault();
+      const setter = this.getAttribute('data-cb-set');
+      if (setter) {
+        try { new Function(setter)(); } catch (err) { console.error('setter failed:', setter, err); }
+      }
+      go(this.getAttribute('data-cb-go'));
+    });
+  });
+
+  // Scroll to top
+  window.scrollTo(0, 0);
+}
+
+function restart() {
+  trail.length = 0;
+  // Re-init state
+  Object.keys(state).forEach(k => {
+    delete state[k];
+    try { delete window[k]; } catch (e) {}
+  });
+  // Set defaults from first passage
+  const startEl = document.querySelector('tw-passage[name="Start"]');
+  if (startEl) parsePassage(startEl.getAttribute('data-source') || '');
+  go('Start');
+}
+
+// ── Init ──
+window.addEventListener('DOMContentLoaded', function() {
+  const storyData = document.querySelector('tw-storydata');
+  if (!storyData) { document.body.innerHTML = '<p>No story data found.</p>'; return; }
+
+  // Process all passages to set variables
+  storyData.querySelectorAll('tw-passage').forEach(el => {
+    const src = el.getAttribute('data-source') || '';
+    const parts = src.split(/^--$/m);
+    if (parts.length >= 2) {
+      let inConfig = false;
+      parts[0].split('\n').forEach(line => {
+        line = line.trim();
+        if (!line) { inConfig = false; return; }
+        if (line === 'config:') { inConfig = true; return; }
+        if (inConfig && line.startsWith(' ')) return;
+        inConfig = false;
+        if (line.startsWith('config.')) {
+          const m = line.match(/^config\.([\w.]+)\s*:\s*(.+)$/);
+          if (m) try { set('config.' + m[1], new Function('return ' + m[2])()); } catch(e) {}
+          return;
+        }
+        const colonIdx = line.indexOf(':');
+        if (colonIdx === -1) return;
+        const varName = line.substring(0, colonIdx).trim();
+        const varValue = line.substring(colonIdx + 1).trim();
+        try { set(varName, new Function('return ' + varValue)()); } catch(e) { set(varName, varValue); }
+      });
+    }
+  });
+
+  // Apply user stylesheet
+  const userStyle = storyData.querySelector('style');
+  if (userStyle) {
+    const style = document.createElement('style');
+    style.textContent = userStyle.textContent;
+    document.head.appendChild(style);
+  }
+
+  // Apply user script
+  const userScript = storyData.querySelector('script');
+  if (userScript) {
+    try { new Function(userScript.textContent)(); } catch(e) {}
+  }
+
+  // Use story.initialPassage if set, otherwise 'Start'
+  const startPassage = get('story.initialPassage') || 'Start';
+  go(startPassage);
+});
+
+window.go = go;
+window.restart = restart;
+})();
+</script>
+<script>
+// Text2Game Twine Story JavaScript
+window.t2gCharacters = {"孔乙己": "#E8B4B8", "我": "#B4D4E8", "掌柜": "#B8E8B4", "丁举人": "#E8D4B4", "酒客": "#D4B4E8"};
+</script>
+</body>
+</html>

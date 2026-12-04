@@ -6,7 +6,7 @@
 1. StoryState 状态契约（声明/校验/归一/丢弃）
 2. 条件表达式校验
 3. VN 生成：无 goal 伪台词、选项文本来自规划、结局带 trigger、知识解锁不越界、音频计划
-4. Twine 生成：链接 setter、Ending_Router、状态初值
+4. Twine 生成：链接 setter、Ending_Router、状态初值、flag 按章前缀、结局主角
 5. compile_twee 运行时：链接 setter 解析、[if]/[else] 块求值
 6. 生成物不残留特定作品词汇（《骆驼祥子》）
 
@@ -208,6 +208,71 @@ def test_twine_generation() -> bool:
 
 
 # ── 4. 编译产物运行时 ──────────────────────────────────────────
+
+def test_twine_flag_namespacing() -> bool:
+    """LLM 每章都会输出同名 flag（choice_a_flag）；必须按章加前缀。
+
+    否则前一章置 true 后，后续章节的 [if] 回响会被旧选择反复触发。
+    """
+    import json as _json
+    from pi_mode.generators.base import CacheManager
+    from pi_mode.generators.twine import TwineGenerator
+
+    class FakeLLM:
+        max_retries = 1
+        def check_available(self):
+            return True
+        def chat_completion(self, messages, response_format=None):
+            payload = {
+                "title": "章",
+                "narrative": "正文",
+                "choices": [
+                    {"id": "a", "text": "选 A", "hint": "", "flag": "choice_a_flag", "ending_bias": "good"},
+                    {"id": "b", "text": "选 B", "hint": "", "flag": "choice_b_flag", "ending_bias": "bad"},
+                ],
+                "echoes": [],
+            }
+            return {"choices": [{"message": {"content": _json.dumps(payload, ensure_ascii=False)}}]}
+
+    gen = TwineGenerator(str(TMP / "twine_flags"))
+    gen.cache = CacheManager(TMP / "twine_flags_cache")
+    gen.llm = FakeLLM()
+    gen._branch_prompt = "{event}{characters_info}{conflicts}{relationships}{prev_event}{next_event}{available_flags}"
+
+    introduced = []
+    events = _analysis()["analysis"]["events"]
+    ch1 = gen._generate_branches_with_llm(events[0], 0, events, {}, {}, [], [], None, events[1], introduced)
+    ch1_flags = [c["flag"] for c in ch1["choices"]]
+    assert ch1_flags == ["ch01_choice_a_flag", "ch01_choice_b_flag"], ch1_flags
+    introduced.extend(ch1_flags)
+
+    intro_snapshot = list(introduced)
+    ch2 = gen._generate_branches_with_llm(events[1], 1, events, {}, {}, [], [], events[0], events[2], introduced)
+    ch2_flags = [c["flag"] for c in ch2["choices"]]
+    assert ch2_flags == ["ch02_choice_a_flag", "ch02_choice_b_flag"], ch2_flags
+    assert intro_snapshot == ch1_flags, "第一章应先登记前缀后的 flag，供后续章回响引用"
+    print("  [OK] Twine：LLM 分支 flag 按章加前缀，回响只引用已引入的 flag")
+    return True
+
+
+def test_twine_protagonist() -> bool:
+    """结局主角不能取 characters[0]（配角可能排在前面）。"""
+    from pi_mode.generators.twine import TwineGenerator
+
+    data = _analysis()
+    data["analysis"]["characters"].reverse()  # 掌柜 变成第一个
+    TMP.mkdir(parents=True, exist_ok=True)
+    p = TMP / "analysis_sidekick_first.json"
+    p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    gen = TwineGenerator(str(TMP / "twine_protagonist"))
+    twee = next(Path(gen.generate(str(p), "demo_proto", use_llm=False)).glob("*.twee"))
+    text = twee.read_text(encoding="utf-8")
+    assert "孔乙己在关键处" in text or "孔乙己在两难之间" in text
+    assert "掌柜在关键处" not in text and "掌柜在两难之间" not in text
+    print("  [OK] Twine：结局主角按事件权重选取，不取 characters[0]")
+    return True
+
 
 def test_compiled_html_has_setter_support() -> bool:
     from pi_mode.compile_twee import MINIMAL_RUNTIME
@@ -453,6 +518,8 @@ def main() -> None:
         ("条件表达式校验", test_state_condition_validation),
         ("VN 生成", test_vn_generation),
         ("Twine 生成", test_twine_generation),
+        ("Twine flag 前缀", test_twine_flag_namespacing),
+        ("Twine 结局主角", test_twine_protagonist),
         ("编译运行时", test_compiled_html_has_setter_support),
         ("音频计划", test_audio_plan),
         ("质量闸门与试玩", test_qa_audit),
