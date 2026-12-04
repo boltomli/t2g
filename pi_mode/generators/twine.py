@@ -150,18 +150,25 @@ class TwineGenerator(BaseGenerator):
         passages.append(self._build_start_passage(world, characters, atmosphere, state_init))
 
         # ── 章节段落 ──
-        introduced_flags: List[str] = []
+        # flag → 产生它的选项文本；既用于回响校验，也用于兜底回响
+        introduced_flags: Dict[str, str] = {}
+        # 上一章刚引入的 flag（只有它们需要在本章被“读到”并给出反馈）
+        prev_flags: Dict[str, str] = {}
         for i, event in enumerate(events):
             prev_event = events[i - 1] if i > 0 else None
             next_event = events[i + 1] if i < len(events) - 1 else None
             chapter = self._build_chapter_passage(
                 event, i, events, world, characters,
                 conflicts, relationships, themes, atmosphere,
-                prev_event, next_event, use_llm, state, introduced_flags,
+                prev_event, next_event, use_llm, state, introduced_flags, prev_flags,
             )
             passages.append(chapter)
+            prev_flags = {}
             for ch in chapter.get("_choices", []):
-                introduced_flags.extend(ch.get("flags", []))
+                for flag in ch.get("flags", []):
+                    text = ch.get("text", "")
+                    introduced_flags.setdefault(flag, text)
+                    prev_flags[flag] = text
 
         # ── 结局路由 + 结局段落 ──
         passages.extend(self._build_ending_passages(analysis, characters, state, outline, len(events)))
@@ -291,7 +298,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                                 next_event: Optional[Dict],
                                 use_llm: bool,
                                 state: StoryState,
-                                introduced_flags: List[str]) -> Dict:
+                                introduced_flags: Dict[str, str],
+                                prev_flags: Dict[str, str]) -> Dict:
         """生成章节段落"""
         order = event.get("order", event_idx + 1)
 
@@ -299,7 +307,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
         if use_llm and self.llm and self.llm.check_available() and self._branch_prompt:
             llm_result = self._generate_branches_with_llm(
                 event, event_idx, all_events, world, characters,
-                conflicts, relationships, prev_event, next_event, introduced_flags,
+                conflicts, relationships, prev_event, next_event,
+                introduced_flags, prev_flags,
             )
 
         if llm_result:
@@ -308,7 +317,7 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             )
         return self._build_chapter_from_template(
             event, event_idx, all_events, world, characters,
-            conflicts, relationships, themes, atmosphere, state,
+            conflicts, relationships, themes, atmosphere, state, prev_flags,
         )
 
     # 章节 → 下一段的跳转目标
@@ -385,7 +394,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
         else:
             lines.append(f"[[继续->{target}]]")
 
-        choice_meta = [{"flags": [c["flag"]] if c.get("flag") else []} for c in choices]
+        choice_meta = [{"flags": [c["flag"]] if c.get("flag") else [],
+                        "text": c.get("text", "")} for c in choices]
 
         return {
             "name": f"Chapter_{order:02d}",
@@ -394,11 +404,31 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             "_choices": choice_meta,
         }
 
+    @staticmethod
+    def _fallback_echo_text(label: str) -> str:
+        """LLM 没给出回响时的兜底文本：保证上一章的选项在本章仍被读到。"""
+        label = (label or "").strip()
+        if not label:
+            return "上一回的选择，仍在这里留着痕迹。"
+        return f"上一回你“{label}”，这件事并未就此过去。"
+
+    @staticmethod
+    def _echo_lines(echoes: List[Dict]) -> List[str]:
+        """把回响渲染成 [if flag == 1] 块（运行时只读已置真的 flag）。"""
+        lines: List[str] = []
+        for echo in echoes:
+            lines.append(f"[if {echo['flag']} == 1]")
+            lines.append(echo["text"])
+            lines.append("[/if]")
+            lines.append("")
+        return lines
+
     def _build_chapter_from_template(self, event: Dict, event_idx: int,
                                      all_events: List[Dict], world: Dict,
                                      characters: Dict, conflicts: List[Dict],
                                      relationships: List[Dict], themes: List[str],
-                                     atmosphere: str, state: StoryState) -> Dict:
+                                     atmosphere: str, state: StoryState,
+                                     prev_flags: Dict[str, str]) -> Dict:
         """使用模板构建章节（回退模式）：只有旁白 + 选择，不伪造台词。"""
         order = event.get("order", event_idx + 1)
         title = event.get("title", f"第{order}章")
@@ -423,6 +453,13 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             lines.append(f"*{consequences}*")
             lines.append("")
 
+        # 无 LLM 时也要让上一章的选择被读到（否则 flag 只写不读）
+        if prev_flags:
+            lines.extend(self._echo_lines([
+                {"flag": flag, "text": self._fallback_echo_text(label)}
+                for flag, label in prev_flags.items()
+            ]))
+
         choices = self._generate_choices(event, event_idx, all_events,
                                          conflicts, relationships, characters, state)
         lines.append("---")
@@ -438,7 +475,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
             "name": f"Chapter_{order:02d}",
             "tags": ["chapter"],
             "source": "\n".join(lines),
-            "_choices": [{"flags": [c["flag"]] if c.get("flag") else []} for c in choices],
+            "_choices": [{"flags": [c["flag"]] if c.get("flag") else [],
+                          "text": c.get("text", "")} for c in choices],
         }
 
     def _generate_branches_with_llm(self, event: Dict, event_idx: int,
@@ -447,7 +485,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                                      relationships: List[Dict],
                                      prev_event: Optional[Dict],
                                      next_event: Optional[Dict],
-                                     introduced_flags: List[str]) -> Optional[Dict]:
+                                     introduced_flags: Dict[str, str],
+                                     prev_flags: Dict[str, str]) -> Optional[Dict]:
         """调用 LLM 为单个事件生成分支选择与条件回响。"""
         if not self.llm or not self.llm.check_available() or not self._branch_prompt:
             return None
@@ -465,8 +504,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
         flags_text = ", ".join(introduced_flags) if introduced_flags else "无（首章）"
 
         cache_data = {"event": event, "prev_event": prev_event, "next_event": next_event,
-                      "flags": introduced_flags}
-        cache_key = self.cache.get_cache_key(cache_data, prefix=f"twine_branch_v3_{event_idx}")
+                      "flags": introduced_flags, "prev_flags": sorted(prev_flags)}
+        cache_key = self.cache.get_cache_key(cache_data, prefix=f"twine_branch_v4_{event_idx}")
         cached = self.cache.load_from_cache(cache_key)
         if cached:
             return cached
@@ -536,15 +575,24 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                 continue
 
             echoes = []
+            echoed_flags = set()
             for echo in parsed.get("echoes", []) or []:
                 if not isinstance(echo, dict):
                     continue
                 flag = re.sub(r"[^a-zA-Z0-9_]", "_", str(echo.get("flag", "")))
-                if flag not in introduced_flags:
+                if flag not in introduced_flags or flag in echoed_flags:
                     continue
                 text = str(echo.get("text", "")).strip()
                 if text:
                     echoes.append({"flag": flag, "text": text})
+                    echoed_flags.add(flag)
+
+            # 兜底：上一章每个选项的 flag 都必须在本章被读到，
+            # 否则该选择只写不读（选了等于没选）
+            missing = [f for f in prev_flags if f not in echoed_flags]
+            for flag in missing:
+                echoes.append({"flag": flag,
+                               "text": self._fallback_echo_text(prev_flags.get(flag, ""))})
 
             result = {
                 "title": str(parsed.get("title", "") or event.get("title", "")),
@@ -552,7 +600,8 @@ window.t2gCharacters = {json.dumps(char_colors, ensure_ascii=False)};
                 "choices": valid_choices,
                 "echoes": echoes,
             }
-            print(f"  [LLM] OK 生成了 {len(valid_choices)} 个选择, {len(echoes)} 条回响")
+            print(f"  [LLM] OK 生成了 {len(valid_choices)} 个选择, {len(echoes)} 条回响"
+                  + (f"（含 {len(missing)} 条兜底）" if missing else ""))
             self.cache.save_to_cache(cache_key, result, preview=event.get("title", ""))
             return result
 

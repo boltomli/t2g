@@ -239,19 +239,78 @@ def test_twine_flag_namespacing() -> bool:
     gen.llm = FakeLLM()
     gen._branch_prompt = "{event}{characters_info}{conflicts}{relationships}{prev_event}{next_event}{available_flags}"
 
-    introduced = []
+    introduced = {}
     events = _analysis()["analysis"]["events"]
-    ch1 = gen._generate_branches_with_llm(events[0], 0, events, {}, {}, [], [], None, events[1], introduced)
+    ch1 = gen._generate_branches_with_llm(events[0], 0, events, {}, {}, [], [], None, events[1], introduced, {})
     ch1_flags = [c["flag"] for c in ch1["choices"]]
     assert ch1_flags == ["ch01_choice_a_flag", "ch01_choice_b_flag"], ch1_flags
-    introduced.extend(ch1_flags)
+    prev_flags = {}
+    for c in ch1["choices"]:
+        introduced[c["flag"]] = c["text"]
+        prev_flags[c["flag"]] = c["text"]
 
     intro_snapshot = list(introduced)
-    ch2 = gen._generate_branches_with_llm(events[1], 1, events, {}, {}, [], [], events[0], events[2], introduced)
+    ch2 = gen._generate_branches_with_llm(events[1], 1, events, {}, {}, [], [], events[0], events[2], introduced, prev_flags)
     ch2_flags = [c["flag"] for c in ch2["choices"]]
     assert ch2_flags == ["ch02_choice_a_flag", "ch02_choice_b_flag"], ch2_flags
     assert intro_snapshot == ch1_flags, "第一章应先登记前缀后的 flag，供后续章回响引用"
     print("  [OK] Twine：LLM 分支 flag 按章加前缀，回响只引用已引入的 flag")
+    return True
+
+
+def test_twine_echo_coverage() -> bool:
+    """每个上一章 flag 都必须被本章读到；LLM 漏掉时要有兜底回响。"""
+    import json as _json
+    from pi_mode.generators.base import CacheManager
+    from pi_mode.generators.twine import TwineGenerator
+
+    class EchoLLM:
+        max_retries = 1
+        def __init__(self, echoes):
+            self.echoes = echoes
+        def check_available(self):
+            return True
+        def chat_completion(self, messages, response_format=None):
+            payload = {
+                "title": "章",
+                "narrative": "正文",
+                "choices": [
+                    {"id": "a", "text": "选 A", "flag": "choice_a_flag", "ending_bias": "good"},
+                    {"id": "b", "text": "选 B", "flag": "choice_b_flag", "ending_bias": "bad"},
+                ],
+                "echoes": self.echoes,
+            }
+            return {"choices": [{"message": {"content": _json.dumps(payload, ensure_ascii=False)}}]}
+
+    gen = TwineGenerator(str(TMP / "twine_echo"))
+    gen.cache = CacheManager(TMP / "twine_echo_cache")
+    gen._branch_prompt = "{event}{characters_info}{conflicts}{relationships}{prev_event}{next_event}{available_flags}"
+    events = _analysis()["analysis"]["events"]
+    introduced = {
+        "ch01_choice_a_flag": "上前搭话",
+        "ch01_choice_b_flag": "低头走开",
+    }
+
+    # 情况一：LLM 一条回响都没给 → 两个 flag 都要有兜底回响
+    gen.llm = EchoLLM([])
+    result = gen._generate_branches_with_llm(events[1], 1, events, {}, {}, [], [], events[0], events[2], introduced, introduced)
+    echoed = [e["flag"] for e in result["echoes"]]
+    assert echoed == ["ch01_choice_a_flag", "ch01_choice_b_flag"], echoed
+    text_a = next(e["text"] for e in result["echoes"] if e["flag"] == "ch01_choice_a_flag")
+    assert "上前搭话" in text_a, text_a
+
+    chapter = gen._build_chapter_from_llm(result, 2, 1, events, gen.state if hasattr(gen, "state") else None, {})
+    assert "[if ch01_choice_a_flag == 1]" in chapter["source"]
+    assert "[if ch01_choice_b_flag == 1]" in chapter["source"]
+
+    # 情况二：LLM 只给了一半 → 不重复，剩下一个补兜底
+    gen.cache = CacheManager(TMP / "twine_echo_cache2")
+    gen.llm = EchoLLM([{"flag": "ch01_choice_a_flag", "text": "他记得你那次上前搭话。"}])
+    result2 = gen._generate_branches_with_llm(events[1], 1, events, {}, {}, [], [], events[0], events[2], introduced, introduced)
+    echoed2 = [e["flag"] for e in result2["echoes"]]
+    assert echoed2 == ["ch01_choice_a_flag", "ch01_choice_b_flag"], echoed2
+    assert result2["echoes"][0]["text"] == "他记得你那次上前搭话。"
+    print("  [OK] Twine：上一章每个 flag 都有回响（LLM 漏掉时兜底，且不重复）")
     return True
 
 
@@ -519,6 +578,7 @@ def main() -> None:
         ("VN 生成", test_vn_generation),
         ("Twine 生成", test_twine_generation),
         ("Twine flag 前缀", test_twine_flag_namespacing),
+        ("Twine 回响覆盖", test_twine_echo_coverage),
         ("Twine 结局主角", test_twine_protagonist),
         ("编译运行时", test_compiled_html_has_setter_support),
         ("音频计划", test_audio_plan),
