@@ -264,9 +264,11 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 | P0 缺陷修复（VN 生成器 / VN 运行时 / Twine） | ✅ 已完成（见下） |
 | 状态契约 + 条件表达式 + 结局 trigger + conditional_lines 回响 | ✅ 已完成 |
 | 音频内容包计划生成 + VN 运行时音频层（无素材静默降级） | ✅ 首版完成 |
-| VN 必备系统（backlog / auto / skip / 存档 / 流程图） | ⬜ 未开始 |
-| design.json 设计中间层 / 场景级分析 / 机制级推荐 | ⬜ 未开始 |
-| 统一叙事中间格式 / 自动试玩 / 质量闸门 | ⬜ 未开始 |
+| VN 必备系统（backlog / auto / skip / 存档 / 流程图 / 结局收集 / 设置） | ✅ 已完成 |
+| design.json 设计中间层（动词/资源/秘密/可改变点/机制） | ✅ 已完成 |
+| 质量闸门（悬空 flag / 结局可达性 / 换词分支）+ 自动试玩 | ✅ 已完成 |
+| 场景级分析（event → scene，含 location/present/tension/source_quote） | ⬜ 未开始 |
+| 统一叙事中间格式（Ink）/ 素材管线 | ⬜ 未开始 |
 
 ### 本次改动清单
 
@@ -300,9 +302,37 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 - `pi_mode/audio.py`（新增）：story.json → 状态聚类 → mrt-toolkit `plan.json` + `cues.json`
 - VN 运行时音频层：`bed` 交叉淡化 + `stinger` + 程序化 SFX，无素材时静默降级
 
+### 第二批（遗留项）
+
+**VN 必备系统（`pi_mode/generators/vn_templates.py`）**
+- 运行时脚本外置为模板文件（不再在 Python 里拼 GDScript，避免转义/`{text}`
+  未替换这类历史 bug）
+- 新增 `scripts/save_manager.gd`：3 个手动槽 + 自动槽、`user://` 存储、
+  结局收集（`meta.json`）与已读行记录（跨存档共享）
+- scene 脚本新增：backlog（Tab）、auto（A）、skip（S，只跳已读）、
+  3 槽存档/读档（F5/F9）、流程图（章节进度 + 做过什么选择）、
+  结局收集（未解锁显示 `???`）、设置（字速 3 档、音量）
+- 所有面板**程序化构建**，`.tscn` 保持最小，便于逐版本升级
+
+**设计中间层（`pi_mode/design.py`）**
+- 从分析结果推导 `design.json`：`protagonist/pov/agency`、`verbs`（含 gain/cost 与
+  主动/退让倾向）、`resources`（对应 stats）、`secrets`、`pivots`、`mechanisms`
+- 纯启发式，无 LLM 也有设计层；动词集强制包含「主动」与「退让」两类
+  （只有主动动词的故事做不出取舍）
+- 模板模式的选项改用动词生成（`辩白/求人/讨价/走开…`，副标题写代价），
+  不再千篇一律的「直面/回避」；`design.json` 一并写入 `data/`
+
+**质量闸门与自动试玩（`pi_mode/qa.py`）**
+- `audit()`：悬空 flag（只写不读，末章属结构性例外）、未使用的声明、
+  结局可达性（200 次随机试玩）、换词式分支（正文相似度 ≥0.72）、
+  选项无状态变化、章节正文过少
+- `playthroughs()`：随机走 N 遍，统计结局分布、死路、不同路径数
+- VN 生成后自动运行并写 `data/qa.json`，生成日志里直接打印结论
+- CLI：`python -m pi_mode.qa <项目目录或 story.json> [--runs N]`
+
 **测试**
-- `test_improvements.py`（新增，6 项）：状态契约校验、条件校验、VN 产物结构、
-  Twine setter/结局路由、编译运行时能力、音频计划
+- `test_improvements.py`（9 项）：状态契约、条件校验、VN 产物、Twine setter/结局路由、
+  编译运行时、音频计划、**QA 闸门、设计层、生成物新系统**
 
 ### 验证方式与结果
 
@@ -313,6 +343,9 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 | 结局数据驱动 | 同一产物跑两次不同选择路径 | `face<=-1` → bad 结局，`face>=1` → good 结局 |
 | Twine 真实状态 | 编译产物在 headless JS 环境逐步走完四章 | `good_count=4` → 希望结局；`bad_count=4` → 堕落结局 |
 | 音频无素材 | 项目内无音频文件启动 | 静默运行，无报错 |
+| 便捷系统 | Godot headless 驱动 backlog/流程图/结局收集/auto/skip/存档读档 | 面板行数正确；存档后 `stats` 与存档前一致（int 类型保持） |
+| 模板条件回响 | 生成后检查 `conditional_lines` 与 QA | 第 2 章起插入「上回你选择了…」；`dangling_flags` 为空 |
+| 结局可达性 | QA 200 次随机试玩 | 三结局分布 68/70/62，无死路；阈值改为「多数决」（≥0.7n）后才全部可达 |
 
 ### 已知遗留
 

@@ -363,3 +363,87 @@ def format_game_state(state: Dict[str, Any], pending_payoffs: Iterable[Dict[str,
             parts.append(f"  - [{p.get('chapter', '')}] 选择「{p.get('choice', '')}」→ {p.get('payoff', '')}")
 
     return "\n".join(parts) if parts else "无（刚开始游戏）"
+
+
+# ── 条件求值（与运行时语义一致，供 QA / 试玩使用）────────────────
+
+def evaluate_condition(cond: Optional[Dict[str, Any]], ctx: Dict[str, Any]) -> bool:
+    """在给定上下文里求值条件表达式。
+
+    ctx = {"flags": {...}, "stats": {...}, "relations": {...},
+           "hints": [...], "chapters": int}
+    与生成的 GDScript / JS 运行时保持同一套语义。
+    """
+    if not isinstance(cond, dict):
+        return False
+    ctype = cond.get("type", "")
+
+    if ctype == "and":
+        return all(evaluate_condition(c, ctx) for c in cond.get("conditions", []) or [])
+    if ctype == "or":
+        return any(evaluate_condition(c, ctx) for c in cond.get("conditions", []) or [])
+
+    flags = ctx.get("flags") or {}
+    stats = ctx.get("stats") or {}
+    relations = ctx.get("relations") or {}
+    hints = ctx.get("hints") or []
+    chapters = int(ctx.get("chapters") or 0)
+
+    if ctype == "flag":
+        return bool(flags.get(cond.get("key", ""), False)) == bool(cond.get("value", True))
+    if ctype == "flag_count":
+        prefix = cond.get("prefix", "")
+        n = sum(1 for k, v in flags.items() if k.startswith(prefix) and v)
+        return n >= int(cond.get("min", 1))
+    if ctype == "stat":
+        return _cmp(int(stats.get(cond.get("key", ""), 0)), cond.get("op", ">="), int(cond.get("value", 0)))
+    if ctype == "relation":
+        return _cmp(int(relations.get(cond.get("key", ""), 0)), cond.get("op", ">="), int(cond.get("value", 0)))
+    if ctype == "hint_count":
+        hint = cond.get("hint", "good")
+        return sum(1 for h in hints if h == hint) >= int(cond.get("min", 1))
+    if ctype == "min_chapters":
+        return chapters >= int(cond.get("value", 0))
+    return False
+
+
+def _cmp(left: int, op: str, right: int) -> bool:
+    return {
+        ">=": left >= right,
+        "<=": left <= right,
+        ">": left > right,
+        "<": left < right,
+        "==": left == right,
+        "!=": left != right,
+    }.get(op, left >= right)
+
+
+def apply_consequences(consequences: Dict[str, Any], ctx: Dict[str, Any],
+                        state: Optional[StoryState] = None) -> None:
+    """把一份后果应用到上下文（含 stat 的 min/max 夹取）。"""
+    for key, value in (consequences.get("flags") or {}).items():
+        ctx.setdefault("flags", {})[key] = bool(value)
+    for key, delta in (consequences.get("stats") or {}).items():
+        stats = ctx.setdefault("stats", {})
+        value = int(stats.get(key, 0)) + int(delta)
+        if state is not None and key in state.stats:
+            meta = state.stats[key]
+            value = max(value, int(meta.get("min", value)))
+            value = min(value, int(meta.get("max", value)))
+        stats[key] = value
+    for key, delta in (consequences.get("relationship_changes") or {}).items():
+        rels = ctx.setdefault("relations", {})
+        rels[key] = int(rels.get(key, 0)) + int(delta)
+
+
+def pick_ending(endings: Dict[str, Any], ctx: Dict[str, Any]) -> str:
+    """按 priority 从高到低求值，返回命中的结局 id（镜像运行时逻辑）。"""
+    ordered = sorted(endings.values(), key=lambda e: int(e.get("priority", 0)), reverse=True)
+    fallback = "normal"
+    for ending in ordered:
+        if ending.get("default", False):
+            fallback = ending.get("id", "normal")
+        trigger = ending.get("trigger")
+        if trigger and evaluate_condition(trigger, ctx):
+            return ending.get("id", "")
+    return fallback

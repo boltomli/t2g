@@ -1,5 +1,46 @@
 # 更新日志
 
+## 2026-07-06 第二批：便捷系统、设计层、质量闸门
+
+### 新增
+
+- **VN 便捷系统**（运行时脚本改为外部模板 `pi_mode/generators/vn_templates.py`，不再在 Python 里拼 GDScript）
+  - `scripts/save_manager.gd`：3 个手动槽 + 自动槽（`user://`）、结局收集（跨存档）、已读行记录
+  - backlog（Tab）、auto（A）、skip（S，只跳已读）、存/读档（F5/F9、菜单 3 槽）、
+    流程图（章节进度 + 每章做过的选择）、结局收集（未解锁显示 `???`）、设置（字速 3 档 / 音量）
+  - 全部面板程序化构建，`.tscn` 保持最小
+- **设计中间层 `pi_mode/design.py`** → `data/design.json`
+  - `protagonist/pov/agency`、`verbs`（带 gain/cost 与主动·退让倾向）、`resources`（→ stats）、
+    `secrets`、`pivots`、`mechanisms`
+  - 模板模式的选项改用动词生成（辩白/求人/讨价/走开…，副标题写代价），
+    不再千篇一律的「直面/回避」；动词集强制包含主动与退让两类
+- **质量闸门与自动试玩 `pi_mode/qa.py`**
+  - `audit()`：悬空 flag（只写不读）、未使用声明、结局可达性（200 次随机试玩）、
+    换词式分支（正文相似度 ≥0.72）、选项无状态变化、章节正文过少
+  - VN 生成后自动运行，结论打进生成日志并写 `data/qa.json`
+  - CLI：`python -m pi_mode.qa <项目目录|story.json> [--runs N]`
+
+### 修复
+
+- **模板模式 flag 只写不读**：模板模式现在也会生成 `conditional_lines`
+  （「上回你选择了…」），选择在后续章节真的被看见
+- **normal 结局恒不可达**：结局阈值改为多数决（≥0.7n），混合走向落到 normal；
+  QA 200 次试玩分布 68/70/62，三结局全可达
+- **存档读档类型错误**：JSON 读回的数字是 float，`_deserialize` 统一转回 int
+  （GDScript 的 `or` 返回 bool，原写法 `dict or {}` 会得到 `true` 并报错）
+- **末章 flag 误报**：QA 不再把末章写入的 flag 判为悬空（只能通过结局倾向生效，属结构性）
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| Python 回归 | 35/35、13/13、9/9 通过 |
+| Godot headless | backlog/流程图/结局收集/auto/skip/存档读档全部可用；存档前后 `stats` 一致 |
+| 模板条件回响 | 第 2 章起插入回响行；`dangling_flags` 为空 |
+| 结局可达性 | 三结局分布 68/70/62，无死路 |
+
+---
+
 ## 2026-07-06 状态契约 + 真实分支/结局 + 音频首版
 
 设计与评估见 `docs/IMPROVEMENTS.md`。

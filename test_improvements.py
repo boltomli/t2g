@@ -257,6 +257,138 @@ def test_audio_plan() -> bool:
     return True
 
 
+# ── 6. 质量闸门与自动试玩 ───────────────────────────────────────
+
+def test_qa_audit() -> bool:
+    from pi_mode.qa import audit, format_report, playthroughs
+
+    story = {
+        "chapters": [
+            {"id": "c1", "title": "一", "order": 1,
+             "lines": [{"text": "柜台前的铜钱排成一列，谁都不说话。"}],
+             "conditional_lines": [],
+             "choices": [
+                 {"text": "辩白", "ending_hint": "good",
+                  "consequences": {"flags": {"c1_argue": True}, "stats": {}},
+                  "branch_lines": [{"text": "他把话说出口，声音发紧。"}]},
+                 {"text": "走开", "ending_hint": "bad",
+                  "consequences": {"flags": {"c1_leave": True}, "stats": {}},
+                  "branch_lines": [{"text": "他转身出了门，门槛绊了一下。"}]},
+             ]},
+            {"id": "c2", "title": "二", "order": 2,
+             "lines": [{"text": "第二天他照旧来了，只是没坐原来的位置。"}],
+             "conditional_lines": [
+                 {"condition": {"type": "flag", "key": "c1_argue", "value": True},
+                  "lines": [{"text": "上回他把话说出口，有人还记得。"}]},
+             ],
+             "choices": [
+                 {"text": "辩白", "ending_hint": "good",
+                  "consequences": {"flags": {"c2_argue": True}, "stats": {}},
+                  "branch_lines": [{"text": "他又开口了。"}]},
+                 {"text": "走开", "ending_hint": "bad",
+                  "consequences": {"flags": {"c2_leave": True}, "stats": {}},
+                  "branch_lines": [{"text": "他又走了。"}]},
+             ]},
+        ]
+    }
+    endings = {
+        "good": {"id": "good", "priority": 20, "trigger": {"type": "hint_count", "hint": "good", "min": 2}},
+        "bad": {"id": "bad", "priority": 30, "trigger": {"type": "hint_count", "hint": "bad", "min": 2}},
+        "normal": {"id": "normal", "priority": 10, "default": True},
+    }
+
+    report = audit(story, endings)
+    assert report["chapters"] == 2
+    # c1_argue 被 c2 的条件回响读取；c1_leave / c2_* 属末章或未读
+    assert "c1_argue" not in report["dangling_flags"]
+    assert report["dangling_flags"], "c1_leave 应被判为只写不读"
+    assert report["endings"]["hit"], "应至少命中一个结局"
+    assert "normal" in report["endings"]["declared"]
+
+    sim = playthroughs(story, endings, runs=100, seed=1)
+    assert sim["runs"] == 100 and sum(sim["endings_hit"].values()) + sim["dead_ends"] == 100
+    assert isinstance(format_report(report), str)
+
+    # 换词式分支检测
+    dup = {
+        "chapters": [{"id": "c1", "title": "一", "order": 1,
+                      "lines": [{"text": "场景描述足够长的一段文字，用来撑起一章。"}],
+                      "choices": [
+                          {"text": "A", "ending_hint": "good",
+                           "consequences": {"flags": {"a": True}},
+                           "branch_lines": [{"text": "他低下头，什么也没有说。"}]},
+                          {"text": "B", "ending_hint": "bad",
+                           "consequences": {"flags": {"b": True}},
+                           "branch_lines": [{"text": "他低下头，什么也没有说。"}]},
+                      ]}]
+    }
+    dup_report = audit(dup, endings)
+    assert dup_report["branch_similarity"], "完全相同的分支正文应被标出"
+    print("  [OK] QA：悬空 flag / 结局可达性 / 换词分支检测 正确")
+    return True
+
+
+# ── 7. 设计中间层 ──────────────────────────────────────────────
+
+def test_design_layer() -> bool:
+    from pi_mode.design import build_design
+
+    analysis = _analysis()["analysis"]
+    design = build_design(analysis)
+
+    assert design["protagonist"]["name"] == "孔乙己"
+    assert design["verbs"], "必须有动词集"
+    tones = {v["tone"] for v in design["verbs"]}
+    assert "assertive" in tones and "yielding" in tones, "主动/退让动词都要有，否则没有取舍"
+    for verb in design["verbs"]:
+        assert verb["gain"] and verb["cost"], "每个动词都要有代价，不能是纯善纯恶"
+    assert design["resources"], "应从文本推断出可量化筹码"
+    assert design["mechanisms"], "应给出机制组合"
+    print("  [OK] 设计层：动词/资源/机制 正确")
+    return True
+
+
+# ── 8. 生成物包含新系统 ────────────────────────────────────────
+
+def test_generated_systems() -> bool:
+    from pi_mode.generators.visual_novel import VisualNovelGenerator
+
+    analysis_file = _write_analysis()
+    gen = VisualNovelGenerator(str(TMP))
+    path = Path(gen.generate(str(analysis_file), "demo_systems", use_llm=False))
+    data = path / "data"
+
+    for name in ("design.json", "qa.json", "audio.json", "state.json"):
+        assert (data / name).exists(), f"缺少 data/{name}"
+    for name in ("game_scene.gd", "save_manager.gd", "audio_manager.gd", "data_manager.gd"):
+        assert (path / "scripts" / name).exists(), f"缺少 scripts/{name}"
+
+    scene = (path / "scripts" / "game_scene.gd").read_text(encoding="utf-8")
+    for feature in ("backlog", "_set_auto", "_set_skip", "_save_slot", "_load_slot",
+                    "_open_flow", "_open_endings", "record_ending", "conditional_lines"):
+        assert feature in scene, f"场景脚本缺少 {feature}"
+
+    # 模板模式也必须产出条件回响（否则 flag 只写不读）
+    story = json.loads((data / "story.json").read_text(encoding="utf-8"))
+    assert any(ch.get("conditional_lines") for ch in story["chapters"][1:]), \
+        "模板模式应生成条件回响"
+
+    qa = json.loads((data / "qa.json").read_text(encoding="utf-8"))
+    assert qa["chapters"] == len(story["chapters"])
+    assert not qa["dangling_flags"], f"不应有悬空 flag: {qa['dangling_flags']}"
+    assert not qa["endings"]["unreachable"], f"结局应全部可达: {qa['endings']['unreachable']}"
+
+    # 选择来自动词而非通用"直面/回避"
+    first = story["chapters"][0]["choices"]
+    assert any(c["text"] in ("辩白", "隐忍", "求人", "讨价", "打听", "走开", "遮掩", "说破")
+               for c in first), f"选项应来自动词库: {[c['text'] for c in first]}"
+
+    design = json.loads((data / "design.json").read_text(encoding="utf-8"))
+    assert design["verbs"] and design["mechanisms"]
+    print("  [OK] 生成物：design/qa/存档/条件回响 齐备")
+    return True
+
+
 def main() -> None:
     print("=" * 60)
     print("改进项回归测试")
@@ -270,6 +402,9 @@ def main() -> None:
         ("Twine 生成", test_twine_generation),
         ("编译运行时", test_compiled_html_has_setter_support),
         ("音频计划", test_audio_plan),
+        ("质量闸门与试玩", test_qa_audit),
+        ("设计中间层", test_design_layer),
+        ("生成物新系统", test_generated_systems),
     ]
 
     results = []

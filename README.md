@@ -17,6 +17,8 @@
 | `pi_mode/analyze.py` | 文本分块、LLM分析、缓存、合并 |
 | `pi_mode/story_state.py` | 状态契约：状态变量声明/校验/归一、条件表达式 |
 | `pi_mode/audio.py` | 音频内容包计划（mrt-toolkit `plan.json` + 运行时 `cues.json`） |
+| `pi_mode/design.py` | 设计中间层：主角/POV、动词集、资源、秘密、可改变点、机制 |
+| `pi_mode/qa.py` | 质量闸门与自动试玩（悬空 flag / 结局可达性 / 换词分支） |
 | `pi_mode/generators/twine.py` | Twine/Chapbook 交互式故事生成（真实状态 + 结局路由） |
 | `pi_mode/generators/visual_novel.py` | Godot 视觉小说项目生成（数据驱动结局 / 条件回响 / 音频层） |
 | `pi_mode/generate.py` | 游戏生成统一入口 |
@@ -42,7 +44,7 @@ LLM 接口为 OpenAI 兼容 API，默认连接 LM Studio (`localhost:1234`)，�
 python test_system.py                 # 环境与基础组件
 python test_shared_and_generators.py  # 共享模块与生成器
 python test_vn_generator.py           # 视觉小说三阶段流程
-python test_improvements.py           # 状态契约 / Twine setter / 音频计划
+python test_improvements.py           # 状态契约 / Twine setter / 音频 / QA / 设计层
 ```
 
 ## 文档

@@ -18,6 +18,8 @@ if str(_PROJECT_ROOT) not in sys.path:
 # 导入共享基础模块
 from pi_mode.generators.base import BaseGenerator, LLMClient
 from pi_mode.story_state import StoryState, merge_state_changes, format_game_state
+from pi_mode.generators.vn_templates import GAME_SCENE_GD, SAVE_MANAGER_GD
+from pi_mode.design import build_design
 
 
 class VisualNovelGenerator(BaseGenerator):
@@ -33,6 +35,7 @@ class VisualNovelGenerator(BaseGenerator):
         self._branch_planning_prompt: Optional[str] = None
         self._endings_prompt: Optional[str] = None
         self.state: Optional[StoryState] = None
+        self.design: Dict = {}
 
     # ──────────────────────────── 主入口 ────────────────────────────
     def generate(self, analysis_file: str, output_name: Optional[str] = None,
@@ -71,8 +74,15 @@ class VisualNovelGenerator(BaseGenerator):
         else:
             print(f"[VN] 无LLM，跳过大纲生成")
 
+        # 设计中间层：谁在玩、能做什么、有什么筹码（docs/IMPROVEMENTS.md §3.1）
+        self.design = build_design(analysis_data, outline)
+        analysis_data["design"] = self.design
+        print(f"[VN] 设计层: 动词 {', '.join(v['label'] for v in self.design['verbs'])}"
+              f"；资源 {', '.join(r['label'] for r in self.design['resources']) or '无'}")
+
         # 状态契约：先声明后使用（docs/IMPROVEMENTS.md §2.1）
         self.state = StoryState.from_analysis(analysis_data, outline)
+        self._adopt_design_resources()
         self._report_state_warnings()
 
         self._create_dirs(project_path)
@@ -87,10 +97,43 @@ class VisualNovelGenerator(BaseGenerator):
         self._write_scenes(project_path)
         self._write_scripts(project_path, story, characters, endings, analysis_data)
         self._write_audio(project_path, story, endings)
+        self._run_qa(project_path, story, endings)
 
         self._report_state_warnings()
         print(f"[VN] OK 生成完成: {project_path}")
         return str(project_path)
+
+    def _adopt_design_resources(self) -> None:
+        """把设计层推断的资源补进状态契约（没有声明 stats 时才补，避免冲突）。"""
+        if self.state is None or not self.design:
+            return
+        for res in self.design.get("resources", []):
+            name = res.get("name")
+            if not name or name in self.state.stats:
+                continue
+            self.state.stats[name] = {
+                "label": res.get("label", name),
+                "description": res.get("description", ""),
+                "initial": int(res.get("initial", 0)),
+                "min": int(res.get("min", -5)),
+                "max": int(res.get("max", 5)),
+            }
+
+    def _run_qa(self, project_path: Path, story: Dict, endings: Dict) -> None:
+        """生成后跑质量闸门：悬空 flag、结局可达性、换词式分支等。"""
+        try:
+            from pi_mode.qa import audit, format_report
+        except Exception as e:  # QA 是增强项，不能阻断生成
+            print(f"[VN] QA 跳过: {e}")
+            return
+        try:
+            report = audit(story, endings, self.state)
+            self._write_json(project_path / "data" / "qa.json", report)
+            print("[VN] 质量检查:")
+            for line in format_report(report).splitlines():
+                print(f"    {line}")
+        except Exception as e:
+            print(f"[VN] QA 执行失败（不影响产物）: {e}")
 
     def _report_state_warnings(self) -> None:
         """汇总状态校验告警（去重），让"被丢弃的 flag/关系"可见。"""
@@ -573,6 +616,30 @@ class VisualNovelGenerator(BaseGenerator):
         return None
 
     @staticmethod
+    def _template_echoes(prev_chapter: Dict, order: int) -> List[Dict]:
+        """模板模式的回响：把上一章每个选择的 flag 变成一段条件文本。
+
+        这样 flag 不再是"只写不读"（QA 会检查这一点），玩家也能看到选择被记住。
+        """
+        blocks: List[Dict] = []
+        for choice in (prev_chapter.get("choices") or [])[:2]:
+            flags = list(((choice.get("consequences") or {}).get("flags") or {}).keys())
+            if not flags:
+                continue
+            text = str(choice.get("text", ""))
+            sub = str(choice.get("sub_text", ""))
+            echo = f"上回你选择了「{text}」"
+            if sub:
+                echo += f"——{sub}"
+            echo += "。这件事，还没有过去。"
+            blocks.append({
+                "condition": {"type": "flag", "key": flags[0], "value": True},
+                "note": f"回应第{order - 1}章的选择「{text}」",
+                "lines": [{"type": "narration", "speaker": "narrator", "text": echo}],
+            })
+        return blocks
+
+    @staticmethod
     def _clean_lines(lines: Any, event_chars: List[str], context: str = "") -> List[Dict]:
         """校验对话行：必须有文本；speaker 必须在场（否则降级为旁白）。"""
         valid: List[Dict] = []
@@ -755,7 +822,9 @@ class VisualNovelGenerator(BaseGenerator):
                 )
                 chapter["choices"] = self._generate_chapter_choices(
                     event, conflicts, analysis.get("relationships", []),
-                    characters, i, events, state=state
+                    characters, i, events, state=state,
+                    verbs=self.design.get("verbs", []),
+                    resources=self.design.get("resources", []),
                 )
                 for ch in chapter["choices"]:
                     if "branch_lines" not in ch:
@@ -768,6 +837,13 @@ class VisualNovelGenerator(BaseGenerator):
                         ch.get("consequences", {}), context=f"模板 第{i + 1}章/{ch.get('id', '')}"
                     )
                 print(f"  [VN] 章节 {order} 使用模板分支 ({len(chapter['choices'])} 个选择)")
+
+            # 模板模式的条件回响：上一章的选择在本章被看见
+            # （LLM 模式下由 conditional_lines 承担同一职责）
+            if not chapter["conditional_lines"] and i > 0:
+                chapter["conditional_lines"] = self._template_echoes(
+                    chapters[i - 1] if chapters else {}, order
+                )
 
             # 累积状态：把本章所有分支的后果并入（玩家可能触发的变量集合）
             for choice in chapter["choices"]:
@@ -924,78 +1000,142 @@ class VisualNovelGenerator(BaseGenerator):
     def _generate_chapter_choices(self, event: Dict, conflicts: List[Dict],
                                    relationships: List[Dict], characters: List[Dict],
                                    event_idx: int, all_events: List[Dict],
-                                   state: Optional[StoryState] = None) -> List[Dict]:
+                                   state: Optional[StoryState] = None,
+                                   verbs: Optional[List[Dict]] = None,
+                                   resources: Optional[List[Dict]] = None) -> List[Dict]:
         """
         模板模式下的选择支（无 LLM 时使用）。
 
-        只使用分析结果里的真实冲突与真实关系 key；不再内置任何特定作品的
-        选项模板（docs/IMPROVEMENTS.md §1.3 问题 10）。flag 以章节命名空间
-        开头，避免与 LLM 声明的 flag 冲突；后续由 StoryState 统一校验。
+        优先用设计层的**动词**生成选择（辩白/隐忍/讨价…），每个动词自带 gain/cost，
+        让选项是"代价不同"而不是"善恶不同"；没有动词时退回冲突/关系启发式。
+        （docs/IMPROVEMENTS.md §3.1、§4.3）
         """
         choices: List[Dict] = []
         event_chars = [c for c in event.get("characters", []) if c]
         order = event.get("order", event_idx + 1)
         tag = f"ch{order:02d}"
+        resources = resources or []
 
-        # 1) 基于与在场角色相关的冲突：直面 vs 回避（代价不同，而非善恶）
-        for conflict in conflicts:
-            desc = conflict.get("description", "")
-            ctype = conflict.get("type", "困境")
-            if not event_chars or any(c in desc for c in event_chars):
+        def resource_for(tags: List[str]) -> Optional[Dict]:
+            wanted = {
+                "resource": ("money", "钱"),
+                "face": ("face", "体面"),
+                "relationship": ("trust", "信任"),
+                "clue": ("hope", "心气"),
+                "voice": ("face", "体面"),
+                "silence": ("face", "体面"),
+                "exit": ("health", "身体"),
+            }.get(tags[0] if tags else "", ())
+            for res in resources:
+                if res.get("name") in wanted or res.get("label") in wanted:
+                    return res
+            return resources[0] if resources else None
+
+        hint_by_tag = {"voice": "good", "reveal": "good", "clue": "good",
+                       "silence": "bad", "cover": "bad", "exit": "bad"}
+        hint_by_tone = {"assertive": "good", "yielding": "bad"}
+
+        # 1) 用动词生成 2 个选项（按章节轮换，避免每章都是同一对）
+        if verbs:
+            assertive = [v for v in verbs if v.get("tone") == "assertive"]
+            yielding = [v for v in verbs if v.get("tone") == "yielding"]
+            neutral = [v for v in verbs if v.get("tone") == "neutral"]
+            picked: List[Dict] = []
+            if assertive and yielding:
+                picked = [assertive[event_idx % len(assertive)], yielding[event_idx % len(yielding)]]
+            elif assertive:
+                picked = [assertive[event_idx % len(assertive)],
+                          (neutral or yielding or assertive)[event_idx % max(1, len(neutral or yielding or assertive))]]
+            elif yielding:
+                picked = [yielding[event_idx % len(yielding)],
+                          (neutral or assertive or yielding)[event_idx % max(1, len(neutral or assertive or yielding))]]
+            else:
+                picked = [verbs[event_idx % len(verbs)], verbs[(event_idx + 1) % len(verbs)]]
+            seen = set()
+            for verb in picked:
+                vid = verb.get("id", "v")
+                if vid in seen:
+                    continue
+                seen.add(vid)
+                cons: Dict = {"flags": {f"{tag}_{vid}": True}, "stats": {}, "relationship_changes": {}}
+                hint = hint_by_tone.get(verb.get("tone"), hint_by_tag.get((verb.get("tags") or [""])[0], "normal"))
+                if hint == "normal" and len(choices) % 2 == 1:
+                    hint = "bad" if choices and choices[0].get("ending_hint") == "good" else "good"
+                res = resource_for(verb.get("tags") or [])
+                if res:
+                    delta = 1 if hint == "good" else -1
+                    cons["stats"][res["name"]] = cons["stats"].get(res["name"], 0) + delta
+                if event_chars and (verb.get("tags") or [""])[0] in ("voice", "relationship", "clue"):
+                    # 说话类选择会影响与在场首个角色的关系
+                    key = None
+                    for rel in relationships:
+                        if rel.get("from") in event_chars and rel.get("to") in event_chars:
+                            key = f"{rel.get('from')}_{rel.get('to')}"
+                            break
+                    if key:
+                        cons["relationship_changes"][key] = 1
+                choices.append({
+                    "id": f"{tag}_{vid}",
+                    "text": verb.get("label", vid),
+                    "sub_text": f"{verb.get('gain', '')}；但{verb.get('cost', '')}",
+                    "consequences": cons,
+                    "ending_hint": hint,
+                })
+
+        # 2) 没有动词可用：基于冲突（代价不同，而非善恶）
+        if len(choices) < 2:
+            for conflict in conflicts:
+                desc = conflict.get("description", "")
+                ctype = conflict.get("type", "困境")
+                if event_chars and not any(c in desc for c in event_chars):
+                    continue
                 choices.append({
                     "id": f"{tag}_face",
                     "text": f"直面「{ctype}」",
                     "sub_text": "承担后果，也不退让",
-                    "consequences": {"flags": {f"{tag}_faced": True}},
+                    "consequences": {"flags": {f"{tag}_faced": True}, "stats": {}, "relationship_changes": {}},
                     "ending_hint": "good",
                 })
                 choices.append({
                     "id": f"{tag}_avoid",
                     "text": "避开锋芒",
                     "sub_text": "先把眼前这一关过去",
-                    "consequences": {"flags": {f"{tag}_avoided": True}},
+                    "consequences": {"flags": {f"{tag}_avoided": True}, "stats": {}, "relationship_changes": {}},
                     "ending_hint": "bad",
                 })
                 break
 
-        # 2) 基于真实关系：靠拢 vs 疏远（key 来自 relationships）
+        # 3) 没有冲突：基于真实关系（key 来自 relationships）
         if len(choices) < 2:
             for rel in relationships:
                 a, b = rel.get("from", ""), rel.get("to", "")
-                if not a or not b:
+                if not a or not b or not (a in event_chars or b in event_chars):
                     continue
-                if a in event_chars or b in event_chars:
-                    key = f"{a}_{b}"
-                    hint = str(rel.get("description", ""))[:30]
-                    choices.append({
-                        "id": f"{tag}_lean",
-                        "text": f"向{a}靠拢",
-                        "sub_text": hint or "把话说开",
-                        "consequences": {
-                            "relationship_changes": {key: 1},
-                            "flags": {f"{tag}_leaned": True},
-                        },
-                        "ending_hint": "normal",
-                    })
-                    choices.append({
-                        "id": f"{tag}_distance",
-                        "text": f"与{a}保持距离",
-                        "sub_text": "不把话说死",
-                        "consequences": {
-                            "relationship_changes": {key: -1},
-                            "flags": {f"{tag}_distanced": True},
-                        },
-                        "ending_hint": "normal",
-                    })
-                    break
+                key = f"{a}_{b}"
+                hint = str(rel.get("description", ""))[:24]
+                choices.append({
+                    "id": f"{tag}_lean",
+                    "text": f"向{a}靠拢",
+                    "sub_text": hint or "把话说开",
+                    "consequences": {"relationship_changes": {key: 1}, "flags": {f"{tag}_leaned": True}, "stats": {}},
+                    "ending_hint": "normal",
+                })
+                choices.append({
+                    "id": f"{tag}_distance",
+                    "text": f"与{a}保持距离",
+                    "sub_text": "不把话说死",
+                    "consequences": {"relationship_changes": {key: -1}, "flags": {f"{tag}_distanced": True}, "stats": {}},
+                    "ending_hint": "normal",
+                })
+                break
 
-        # 3) 兜底：继续前行
+        # 4) 兜底：继续前行
         if not choices:
             choices.append({
                 "id": f"{tag}_continue",
                 "text": "继续前行",
                 "sub_text": "故事继续发展……",
-                "consequences": {"flags": {f"{tag}_done": True}},
+                "consequences": {"flags": {f"{tag}_done": True}, "stats": {}, "relationship_changes": {}},
                 "ending_hint": "none",
             })
 
@@ -1112,7 +1252,9 @@ class VisualNovelGenerator(BaseGenerator):
         # 阈值：至少要做出多少个偏向该方向的选择
         chapters = story.get("chapters", []) or []
         choice_chapters = sum(1 for ch in chapters if ch.get("choices"))
-        threshold = max(1, -(-choice_chapters // 3))  # ceil(n/3)
+        # 多数决阈值：需要"多数章节"都偏向同一方向才判定 good/bad，
+        # 混合走向落到 normal——否则 normal 恒不可达（QA 会报出来）
+        threshold = max(2, -(-int(choice_chapters * 7) // 10))  # ceil(0.7 * n)
 
         fallback_triggers = {
             "good": {"type": "hint_count", "hint": "good", "min": threshold},
@@ -1566,6 +1708,7 @@ one_shot = false
         self._write_game_scene_script(project_path, story, characters, endings, analysis)
         self._write_data_manager_script(project_path)
         self._write_audio_manager_script(project_path)
+        (project_path / "scripts" / "save_manager.gd").write_text(SAVE_MANAGER_GD, encoding="utf-8")
 
     def _write_main_menu_script(self, project_path: Path) -> None:
         content = '''## 主菜单
@@ -1934,523 +2077,12 @@ func _make_tone(freq: float, duration: float, volume: float, decay: float) -> Au
                                   characters: Dict, endings: Dict,
                                   analysis: Dict) -> None:
         """
-        生成游戏场景脚本 - 视觉小说核心逻辑（完全数据驱动）。
+        写出游戏场景脚本（模板见 pi_mode/generators/vn_templates.py）。
 
-        功能：
-        1. 打字机效果与行类型（旁白/台词/内心/舞台指示）
-        2. 选择支系统 + 状态变化（flags / stats / relations）+ 变化反馈
-        3. 条件回响行（conditional_lines）
-        4. 数据驱动的结局判定（trigger + priority）
-        5. 知识碎片解锁提示
-        6. 音频层（可选，无素材时静默）
+        脚本完全数据驱动：状态、条件、结局都从 res://data/*.json 读取，
+        模板里不含任何特定作品的内容。
         """
-        content = r'''## 视觉小说游戏场景（由 Text2Game 生成，数据驱动）
-extends Control
-
-## ── 节点引用 ──
-@onready var chapter_title = $StoryArea/ChapterTitle
-@onready var text_box = $StoryArea/TextBox/MarginContainer/VBox/TextLabel
-@onready var speaker_label = $StoryArea/TextBox/MarginContainer/VBox/SpeakerLabel
-@onready var choice_container = $StoryArea/ChoiceContainer
-@onready var choices_vbox = $StoryArea/ChoiceContainer/ChoicesVBox
-@onready var knowledge_panel = $KnowledgePanel
-@onready var knowledge_title = $KnowledgePanel/MarginContainer/VBox/KnowledgeTitle
-@onready var knowledge_content = $KnowledgePanel/MarginContainer/VBox/KnowledgeContent
-@onready var click_continue = $ClickContinue
-@onready var typewriter_timer = $TypewriterTimer
-
-## ── 游戏数据 ──
-var story_data: Dictionary = {}
-var characters_data: Dictionary = {}
-var endings_data: Dictionary = {}
-var knowledge_data: Array = []
-var state_schema: Dictionary = {}
-
-## ── 当前状态 ──
-var current_chapter_id: String = ""
-var current_lines: Array = []
-var current_line_index: int = 0
-var current_text: String = ""
-var displayed_chars: int = 0
-var is_typing: bool = false
-var is_awaiting_choice: bool = false
-var is_playing_branch: bool = false
-var _is_ending_displayed: bool = false
-var _is_showing_ending: bool = false
-
-var flags: Dictionary = {}
-var stats: Dictionary = {}
-var relationship_values: Dictionary = {}
-var ending_hints: Array = []
-var choice_log: Array = []
-var completed_chapters: Array = []
-var unlocked_knowledge: Array = []
-
-var audio: Node = null
-
-## ── 初始化 ──
-func _ready() -> void:
-    _load_data()
-    _init_state()
-    typewriter_timer.timeout.connect(_on_typewriter_tick)
-    click_continue.visible = true
-
-    if ResourceLoader.exists("res://scripts/audio_manager.gd"):
-        var audio_script = load("res://scripts/audio_manager.gd")
-        if audio_script != null:
-            audio = audio_script.new()
-            add_child(audio)
-
-    _start_prologue()
-
-func _load_data() -> void:
-    story_data = _load_json("res://data/story.json")
-    characters_data = _load_json("res://data/characters.json")
-    endings_data = _load_json("res://data/endings.json")
-    var k = _load_json("res://data/knowledge.json")
-    knowledge_data = k if k is Array else []
-    state_schema = story_data.get("state", {})
-
-func _load_json(path: String):
-    var file = FileAccess.open(path, FileAccess.READ)
-    if file:
-        var json = JSON.new()
-        if json.parse(file.get_as_text()) == OK:
-            return json.data
-    return {}
-
-func _init_state() -> void:
-    for f in state_schema.get("flags", []):
-        flags[f.get("name", "")] = false
-    for s in state_schema.get("stats", []):
-        stats[s.get("name", "")] = int(s.get("initial", 0))
-    for r in state_schema.get("relations", []):
-        relationship_values[r.get("key", "")] = int(r.get("initial", 0))
-
-## ── 游戏流程 ──
-func _start_prologue() -> void:
-    var prologue = story_data.get("prologue", {})
-    _load_chapter(prologue, "prologue")
-    _show_chapter_title_and_start(prologue.get("title", ""))
-
-func _load_chapter(chapter: Dictionary, chapter_id: String) -> void:
-    current_chapter_id = chapter_id
-    current_lines = (chapter.get("lines", []) as Array).duplicate()
-
-    # 条件回响行：之前的选择在这里被看见
-    for block in chapter.get("conditional_lines", []):
-        if _evaluate_condition(block.get("condition", {})):
-            for line in block.get("lines", []):
-                current_lines.append(line)
-
-    current_line_index = 0
-    _unlock_knowledge(chapter_id)
-    if audio != null:
-        audio.play_bed_for_chapter(chapter_id)
-
-func _show_chapter_title_and_start(title: String) -> void:
-    if title:
-        chapter_title.text = title
-        chapter_title.visible = true
-        await get_tree().create_timer(1.5).timeout
-        chapter_title.visible = false
-    _show_current_line()
-
-func _show_current_line() -> void:
-    if current_line_index >= current_lines.size():
-        _on_chapter_finished()
-        return
-
-    var line = current_lines[current_line_index]
-    var speaker: String = line.get("speaker", "")
-    var text: String = line.get("text", "")
-    var effect: String = line.get("effect", "")
-    var line_type: String = line.get("type", "")
-
-    if effect == "chapter_title":
-        chapter_title.text = text.replace("━━ ", "").replace(" ━━", "")
-        chapter_title.visible = true
-        await get_tree().create_timer(1.2).timeout
-        chapter_title.visible = false
-        current_line_index += 1
-        _show_current_line()
-        return
-
-    if effect == "ending_title":
-        _start_typewriter("[center][color=#E8D4B4]%s[/color][/center]" % text)
-        return
-
-    if speaker == "narrator" or speaker == "":
-        speaker_label.visible = false
-    else:
-        speaker_label.text = speaker
-        speaker_label.visible = true
-        var char_data: Dictionary = characters_data.get(speaker, {})
-        speaker_label.add_theme_color_override("font_color", Color.html(char_data.get("color", "#FFFFFF")))
-
-    # 行类型表现：内心独白斜体、舞台指示灰字
-    if line_type == "aside":
-        _start_typewriter("[i]%s[/i]" % text)
-    elif line_type == "stage":
-        _start_typewriter("[color=#8A8A99][i]%s[/i][/color]" % text)
-    else:
-        _start_typewriter(text)
-
-func _start_typewriter(text: String) -> void:
-    current_text = text
-    displayed_chars = 0
-    is_typing = true
-    text_box.text = ""
-    click_continue.visible = false
-    typewriter_timer.start()
-
-func _on_typewriter_tick() -> void:
-    if displayed_chars < current_text.length():
-        displayed_chars += 1
-        text_box.text = current_text.substr(0, displayed_chars)
-        if audio != null and displayed_chars % 3 == 0:
-            audio.play_sfx("type")
-    else:
-        typewriter_timer.stop()
-        is_typing = false
-        click_continue.visible = true
-
-## ── 输入处理 ──
-func _input(event: InputEvent) -> void:
-    if is_awaiting_choice:
-        return
-
-    var advance := false
-    if event is InputEventMouseButton and event.pressed:
-        advance = true
-    elif event is InputEventKey and event.pressed and not event.echo:
-        if event.keycode == KEY_SPACE or event.keycode == KEY_ENTER:
-            advance = true
-    if not advance:
-        return
-
-    if _is_ending_displayed and not is_typing:
-        get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-        return
-
-    if audio != null:
-        audio.play_sfx("click")
-    if is_typing:
-        _skip_typewriter()
-    else:
-        _advance_line()
-
-func _skip_typewriter() -> void:
-    typewriter_timer.stop()
-    is_typing = false
-    text_box.text = current_text
-    click_continue.visible = true
-
-func _advance_line() -> void:
-    current_line_index += 1
-    _show_current_line()
-
-## ── 章节完成 ──
-func _on_chapter_finished() -> void:
-    if _is_ending_displayed:
-        return
-    if _is_showing_ending:
-        _on_ending_lines_finished()
-        return
-    if is_playing_branch:
-        _on_branch_finished()
-        return
-
-    if current_chapter_id not in completed_chapters:
-        completed_chapters.append(current_chapter_id)
-
-    var chapter = _get_chapter_data(current_chapter_id)
-    var choices = chapter.get("choices", [])
-    if choices.size() > 0:
-        _show_choices(choices)
-    else:
-        _go_to_next_chapter()
-
-func _get_chapter_data(chapter_id: String) -> Dictionary:
-    if chapter_id == "prologue":
-        return story_data.get("prologue", {})
-    elif chapter_id == "epilogue":
-        return story_data.get("epilogue", {})
-    for ch in story_data.get("chapters", []):
-        if ch.get("id") == chapter_id:
-            return ch
-    return {}
-
-## ── 选择系统 ──
-func _show_choices(choices: Array) -> void:
-    is_awaiting_choice = true
-    choice_container.visible = true
-    click_continue.visible = false
-
-    for child in choices_vbox.get_children():
-        child.queue_free()
-
-    for i in range(choices.size()):
-        var choice: Dictionary = choices[i]
-        var btn := Button.new()
-        btn.text = choice.get("text", "选择" + str(i + 1))
-        btn.custom_minimum_size = Vector2(600, 40)
-        btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-        btn.pressed.connect(_on_choice_made.bind(choice))
-        choices_vbox.add_child(btn)
-
-        var sub_text: String = choice.get("sub_text", "")
-        if sub_text:
-            var label := Label.new()
-            label.text = "    " + sub_text
-            label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-            label.add_theme_font_size_override("font_size", 13)
-            label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.7, 1))
-            choices_vbox.add_child(label)
-
-func _on_choice_made(choice: Dictionary) -> void:
-    is_awaiting_choice = false
-    choice_container.visible = false
-    if audio != null:
-        audio.play_sfx("choice")
-
-    var consequences: Dictionary = choice.get("consequences", {})
-    var feedback := _apply_consequences(consequences)
-
-    choice_log.append({
-        "chapter": current_chapter_id,
-        "text": choice.get("text", ""),
-    })
-
-    var hint: String = choice.get("ending_hint", "none")
-    if hint != "none":
-        ending_hints.append(hint)
-
-    var branch_lines: Array = choice.get("branch_lines", [])
-    if branch_lines.size() > 0:
-        _play_branch_lines(branch_lines, feedback)
-    else:
-        await _show_feedback(feedback)
-        _go_to_next_chapter()
-
-## 应用后果，返回可读的反馈文本
-func _apply_consequences(consequences: Dictionary) -> String:
-    var parts: Array = []
-
-    for key in consequences.get("flags", {}):
-        flags[key] = consequences["flags"][key]
-
-    for key in consequences.get("stats", {}):
-        var delta: int = int(consequences["stats"][key])
-        var value: int = int(stats.get(key, 0)) + delta
-        for s in state_schema.get("stats", []):
-            if s.get("name", "") == key:
-                value = max(value, int(s.get("min", value)))
-                value = min(value, int(s.get("max", value)))
-                parts.append("%s %+d" % [s.get("label", key), delta])
-                break
-        stats[key] = value
-
-    for key in consequences.get("relationship_changes", {}):
-        var delta: int = int(consequences["relationship_changes"][key])
-        relationship_values[key] = int(relationship_values.get(key, 0)) + delta
-        parts.append("%s %+d" % [str(key).replace("_", " → "), delta])
-
-    return "　".join(parts)
-
-func _show_feedback(text: String) -> void:
-    if text == "":
-        return
-    chapter_title.text = text
-    chapter_title.add_theme_color_override("font_color", Color(0.7, 0.9, 0.7, 1))
-    chapter_title.visible = true
-    await get_tree().create_timer(1.2).timeout
-    chapter_title.visible = false
-    chapter_title.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7, 1))
-
-## ── 分支剧情播放 ──
-func _play_branch_lines(branch_lines: Array, feedback: String = "") -> void:
-    is_playing_branch = true
-    current_lines = branch_lines
-    current_line_index = 0
-    if feedback != "":
-        await _show_feedback(feedback)
-    _show_current_line()
-
-func _on_branch_finished() -> void:
-    is_playing_branch = false
-    _go_to_next_chapter()
-
-## ── 条件表达式 ──
-func _evaluate_condition(cond: Dictionary) -> bool:
-    var ctype: String = cond.get("type", "")
-    if ctype == "and":
-        for child in cond.get("conditions", []):
-            if not _evaluate_condition(child):
-                return false
-        return true
-    if ctype == "or":
-        for child in cond.get("conditions", []):
-            if _evaluate_condition(child):
-                return true
-        return false
-
-    match ctype:
-        "flag":
-            return flags.get(cond.get("key", ""), false) == cond.get("value", true)
-        "flag_count":
-            var prefix: String = cond.get("prefix", "")
-            var count := 0
-            for key in flags:
-                if str(key).begins_with(prefix) and flags[key]:
-                    count += 1
-            return count >= int(cond.get("min", 1))
-        "stat":
-            return _compare(int(stats.get(cond.get("key", ""), 0)), cond.get("op", ">="), int(cond.get("value", 0)))
-        "relation":
-            return _compare(int(relationship_values.get(cond.get("key", ""), 0)), cond.get("op", ">="), int(cond.get("value", 0)))
-        "hint_count":
-            var hint: String = cond.get("hint", "good")
-            var n := 0
-            for h in ending_hints:
-                if h == hint:
-                    n += 1
-            return n >= int(cond.get("min", 1))
-        "min_chapters":
-            return completed_chapters.size() >= int(cond.get("value", 0))
-    return false
-
-func _compare(left: int, op: String, right: int) -> bool:
-    match op:
-        ">=":
-            return left >= right
-        "<=":
-            return left <= right
-        ">":
-            return left > right
-        "<":
-            return left < right
-        "==":
-            return left == right
-        "!=":
-            return left != right
-    return false
-
-## ── 知识碎片 ──
-func _unlock_knowledge(chapter_id: String) -> void:
-    for item in knowledge_data:
-        if item.get("unlock_condition", "") != chapter_id:
-            continue
-        var kid: String = item.get("id", "")
-        if kid == "" or kid in unlocked_knowledge:
-            continue
-        unlocked_knowledge.append(kid)
-        _show_knowledge(item)
-
-func _show_knowledge(item: Dictionary) -> void:
-    knowledge_title.text = item.get("title", "知识碎片")
-    knowledge_content.text = item.get("content", "")
-    knowledge_panel.visible = true
-    if audio != null:
-        audio.play_sfx("unlock")
-    await get_tree().create_timer(3.0).timeout
-    knowledge_panel.visible = false
-
-## ── 章节导航 ──
-func _go_to_next_chapter() -> void:
-    var chapters = story_data.get("chapters", [])
-    var current_order := -1
-
-    for ch in chapters:
-        if ch.get("id") == current_chapter_id:
-            current_order = ch.get("order", 0)
-            break
-
-    for ch in chapters:
-        if ch.get("order", 0) > current_order and ch.get("id") not in completed_chapters:
-            _load_chapter(ch, ch.get("id", ""))
-            _show_chapter_title_and_start(ch.get("title", ""))
-            return
-
-    _determine_ending()
-
-## 数据驱动的结局判定：按 priority 从高到低，第一个命中的结局生效
-func _determine_ending() -> void:
-    var ordered: Array = endings_data.values()
-    ordered.sort_custom(func(a, b): return int(a.get("priority", 0)) > int(b.get("priority", 0)))
-
-    var ending_id := ""
-    var fallback := ""
-    for ending in ordered:
-        if ending.get("default", false):
-            fallback = ending.get("id", "")
-        if ending.has("trigger") and _evaluate_condition(ending["trigger"]):
-            ending_id = ending.get("id", "")
-            break
-
-    if ending_id == "":
-        ending_id = fallback if fallback != "" else "normal"
-    _show_ending(ending_id)
-
-## ── 结局显示 ──
-func _show_ending(ending_id: String) -> void:
-    var ending: Dictionary = endings_data.get(ending_id, {})
-    var ending_lines: Array = ending.get("lines", [])
-    if ending_lines.is_empty():
-        return
-
-    if audio != null:
-        audio.play_stinger(ending_id)
-
-    current_lines = _build_choice_summary() + ending_lines
-    current_line_index = 0
-    _is_ending_displayed = false
-    _is_showing_ending = true
-    _show_current_line()
-
-func _on_ending_lines_finished() -> void:
-    _is_ending_displayed = true
-    _is_showing_ending = false
-    click_continue.text = "点击返回主菜单"
-    click_continue.visible = true
-
-## 命运回顾：由实际选择与状态生成，不使用任何硬编码文案
-func _build_choice_summary() -> Array:
-    var lines: Array = []
-    lines.append({"speaker": "narrator", "text": "━━ 你的选择 ━━", "effect": "chapter_title"})
-
-    for entry in choice_log:
-        var chapter = _get_chapter_data(entry.get("chapter", ""))
-        var title: String = chapter.get("title", entry.get("chapter", ""))
-        lines.append({
-            "type": "narration",
-            "speaker": "narrator",
-            "text": "%s —— 你选择了「%s」" % [title, entry.get("text", "")],
-        })
-
-    for s in state_schema.get("stats", []):
-        var key: String = s.get("name", "")
-        var value: int = int(stats.get(key, 0))
-        if value != int(s.get("initial", 0)):
-            lines.append({
-                "type": "narration",
-                "speaker": "narrator",
-                "text": "%s：%+d" % [s.get("label", key), value - int(s.get("initial", 0))],
-            })
-
-    for key in relationship_values:
-        var value: int = int(relationship_values[key])
-        if value != 0:
-            lines.append({
-                "type": "narration",
-                "speaker": "narrator",
-                "text": "%s：%+d" % [str(key).replace("_", " → "), value],
-            })
-
-    lines.append({"type": "narration", "speaker": "narrator", "text": "最终结局……"})
-    return lines
-'''
-        (project_path / "scripts" / "game_scene.gd").write_text(content, encoding="utf-8")
+        (project_path / "scripts" / "game_scene.gd").write_text(GAME_SCENE_GD, encoding="utf-8")
 
     # ──────────────────────────── 数据文件 ────────────────────────────
     def _write_data(self, project_path: Path, story: Dict, characters: Dict,
@@ -2466,6 +2098,8 @@ func _build_choice_summary() -> Array:
         self._write_json(data_dir / "knowledge.json", knowledge)
         self._write_json(data_dir / "world.json", analysis.get("world", {}))
         self._write_json(data_dir / "analysis_full.json", analysis)
+        if self.design:
+            self._write_json(data_dir / "design.json", self.design)
         if self.state is not None:
             self._write_json(data_dir / "state.json", {
                 "schema": self.state.to_json(),
