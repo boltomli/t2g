@@ -389,6 +389,59 @@ def test_generated_systems() -> bool:
     return True
 
 
+# ── 9. 场景级字段与素材清单 ────────────────────────────────────
+
+def test_scene_fields_and_assets() -> bool:
+    from pi_mode.assets import build_manifest, safe_id
+    from pi_mode.generators.visual_novel import VisualNovelGenerator
+
+    # safe_id 必须保留中文，否则所有地点会共用一张背景
+    assert safe_id("鲁镇酒店柜台") == "鲁镇酒店柜台"
+    assert safe_id("a b/c") == "a_b_c"
+    assert safe_id("") == "default"
+
+    analysis = _analysis()
+    analysis["analysis"]["events"][0].update({
+        "location": "鲁镇酒店柜台", "time": "傍晚", "tension": 8,
+        "source_quote": "孔乙己是站着喝酒而穿长衫的唯一的人。",
+        "dialogue_seeds": ["温两碗酒"],
+    })
+    analysis["analysis"]["events"][1].update({"location": "鲁镇街头", "tension": 9})
+
+    analysis_file = TMP / "analysis_scene.json"
+    analysis_file.write_text(json.dumps(analysis, ensure_ascii=False), encoding="utf-8")
+
+    gen = VisualNovelGenerator(str(TMP))
+    path = Path(gen.generate(str(analysis_file), "demo_scene", use_llm=False))
+    story = json.loads((path / "data" / "story.json").read_text(encoding="utf-8"))
+
+    # 场景字段进入章节与行
+    ch = story["chapters"][0]
+    assert ch["location"] == "鲁镇酒店柜台", ch.get("location")
+    assert ch["tension"] == 8
+    texts = [l.get("text", "") for l in ch["lines"]]
+    assert any("鲁镇酒店柜台" in t for t in texts), "章节应有场景头"
+    assert any("站着喝酒而穿长衫" in t for t in texts), "应引用原文原句"
+    assert "鲁镇酒店柜台" in story.get("locations", [])
+
+    # 素材清单
+    manifest = build_manifest(story, json.loads((path / "data" / "characters.json").read_text(encoding="utf-8")))
+    bgs = [a for a in manifest["assets"] if a["kind"] == "background"]
+    assert len(bgs) == 2, [a["path"] for a in bgs]
+    assert any("鲁镇酒店柜台" in a["path"] for a in bgs), "中文地点必须保留在文件名里"
+    assert all(a["required"] is False for a in manifest["assets"]), "素材全部可选"
+    assert all(a.get("fallback") for a in manifest["assets"]), "每项都要有降级方案"
+
+    # 外部 CLI 生成的清单
+    assert (path / "assets" / "manifest.json").exists()
+    assert (path / "assets" / "README.md").exists()
+    scene = (path / "scripts" / "game_scene.gd").read_text(encoding="utf-8")
+    for feature in ("_apply_background", "_update_portrait", "portrait_image", "_safe_id"):
+        assert feature in scene, f"表现层缺少 {feature}"
+    print("  [OK] 场景字段 + 素材清单 + 表现层 正确")
+    return True
+
+
 def main() -> None:
     print("=" * 60)
     print("改进项回归测试")
@@ -405,6 +458,7 @@ def main() -> None:
         ("质量闸门与试玩", test_qa_audit),
         ("设计中间层", test_design_layer),
         ("生成物新系统", test_generated_systems),
+        ("场景字段与素材清单", test_scene_fields_and_assets),
     ]
 
     results = []

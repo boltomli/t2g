@@ -267,8 +267,10 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 | VN 必备系统（backlog / auto / skip / 存档 / 流程图 / 结局收集 / 设置） | ✅ 已完成 |
 | design.json 设计中间层（动词/资源/秘密/可改变点/机制） | ✅ 已完成 |
 | 质量闸门（悬空 flag / 结局可达性 / 换词分支）+ 自动试玩 | ✅ 已完成 |
-| 场景级分析（event → scene，含 location/present/tension/source_quote） | ⬜ 未开始 |
-| 统一叙事中间格式（Ink）/ 素材管线 | ⬜ 未开始 |
+| 场景级分析（event → scene，含 location/present/tension/source_quote） | ✅ 已完成 |
+| 表现层（地点背景 + 转场、立绘占位/贴图、张力影响字速） | ✅ 首版完成 |
+| 素材清单（assets/manifest.json + 命名约定 + 降级） | ✅ 已完成 |
+| 统一叙事中间格式（Ink） | ⬜ 未开始 |
 
 ### 本次改动清单
 
@@ -330,9 +332,31 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 - VN 生成后自动运行并写 `data/qa.json`，生成日志里直接打印结论
 - CLI：`python -m pi_mode.qa <项目目录或 story.json> [--runs N]`
 
+### 第三批（场景与表现力）
+
+**场景级分析**
+- `prompts/analyze.txt` 的 event 增加可选场景字段：`location / time / present / tension /
+  source_quote / dialogue_seeds`；`analyze.py` 校验时容忍缺失（老数据不受影响）
+- VN 章节现在有场景头（地点 · 时间）、在场提示，并引用 `source_quote` 原文句，
+  避免整章都是分析摘要
+
+**表现层（无美术素材也能跑）**
+- 背景：按 `chapter.location` 派生稳定色调并在切换时淡入；若存在
+  `res://images/bg_<id>.png` 则自动贴图
+- 立绘：非旁白说话时显示角色色块剪影 + 名牌；若存在
+  `res://images/portrait_<id>.png` 则换成贴图（`_neutral` 作为回退）
+- 节奏：`tension >= 7` 的章节字速放慢 1.5 倍（压迫感）
+- `_safe_id` 只替换路径不安全字符，**保留中文**（否则所有地点会共用一张背景）
+
+**素材管线 `pi_mode/assets.py`**
+- 扫描 story/characters 生成 `assets/manifest.json` + `assets/README.md`：
+  需要哪些背景/立绘、目标路径、尺寸、生成 prompt、降级方案
+- 所有素材标记为可选（`required: false`），缺失时运行时用占位
+- CLI：`python -m pi_mode.assets <项目目录>`
+
 **测试**
-- `test_improvements.py`（9 项）：状态契约、条件校验、VN 产物、Twine setter/结局路由、
-  编译运行时、音频计划、**QA 闸门、设计层、生成物新系统**
+- `test_improvements.py`（10 项）：状态契约、条件校验、VN 产物、Twine setter/结局路由、
+  编译运行时、音频计划、QA 闸门、设计层、生成物新系统、**场景字段与素材清单**
 
 ### 验证方式与结果
 
@@ -346,6 +370,9 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 | 便捷系统 | Godot headless 驱动 backlog/流程图/结局收集/auto/skip/存档读档 | 面板行数正确；存档后 `stats` 与存档前一致（int 类型保持） |
 | 模板条件回响 | 生成后检查 `conditional_lines` 与 QA | 第 2 章起插入「上回你选择了…」；`dangling_flags` 为空 |
 | 结局可达性 | QA 200 次随机试玩 | 三结局分布 68/70/62，无死路；阈值改为「多数决」（≥0.7n）后才全部可达 |
+| 表现层 | Godot headless 驱动 `_apply_background` / `_update_portrait` | 背景色随地点变化并淡入；旁白时立绘隐藏、角色说话时显示占位；`_safe_id` 保留中文 |
+| 场景字段 | 生成 4 章带 location/tension 的产物 | 章节有场景头与原文引用；`story.locations` 去重正确 |
+| 素材清单 | 生成后检查 manifest | 背景 4 / 立绘 3，全部可选且带降级；中文文件名正确 |
 
 ### 已知遗留
 

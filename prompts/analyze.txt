@@ -33,7 +33,13 @@
       "title": "事件标题",
       "description": "事件描述",
       "characters": ["涉及角色"],
-      "consequences": "事件后果"
+      "consequences": "事件后果",
+      "location": "发生地点（原文地点名，没有则留空）",
+      "time": "时间（如：傍晚 / 冬天 / 不明）",
+      "present": ["在场角色"],
+      "tension": 5,
+      "source_quote": "原文中最能代表这个事件的一句（不超过40字）",
+      "dialogue_seeds": ["可以直接引用的原话或人物口吻短语"]
     }
   ],
   "conflicts": [
@@ -56,11 +62,20 @@
 - background: 完整背景故事
 - goal: 核心目标（整合所有目标后提炼出一个）
 
+事件（events）补充字段（尽量填，填不出就留空/省略，不要编造）：
+- location: 原文出现的地点名，必须来自原文
+- time: 原文能看出的时间/季节/光线
+- present: 这场戏真正在场的人（可能不同于 characters）
+- tension: 1-10 的张力值，用于决定章节节奏
+- source_quote: 原文原句，用于保持文风与保真
+- dialogue_seeds: 原文里的口吻/短句，供写台词时复用
+
 规则：
 1. 只输出JSON，不要其他文字
 2. 事件按发生顺序编号
 3. traits精简：合并相似特征，最多4个
 4. goal必须是整合后的核心目标，不要简单复制
 5. 主题最多3个
+6. 场景字段（location/time/present/tension/source_quote/dialogue_seeds）只写原文支持的内容，宁可留空
 
 用户文本：

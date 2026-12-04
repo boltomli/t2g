@@ -19,6 +19,7 @@
 | `pi_mode/audio.py` | 音频内容包计划（mrt-toolkit `plan.json` + 运行时 `cues.json`） |
 | `pi_mode/design.py` | 设计中间层：主角/POV、动词集、资源、秘密、可改变点、机制 |
 | `pi_mode/qa.py` | 质量闸门与自动试玩（悬空 flag / 结局可达性 / 换词分支） |
+| `pi_mode/assets.py` | 素材清单（背景/立绘需求、命名约定、生成 prompt、降级） |
 | `pi_mode/generators/twine.py` | Twine/Chapbook 交互式故事生成（真实状态 + 结局路由） |
 | `pi_mode/generators/visual_novel.py` | Godot 视觉小说项目生成（数据驱动结局 / 条件回响 / 音频层） |
 | `pi_mode/generate.py` | 游戏生成统一入口 |

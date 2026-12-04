@@ -97,6 +97,7 @@ class VisualNovelGenerator(BaseGenerator):
         self._write_scenes(project_path)
         self._write_scripts(project_path, story, characters, endings, analysis_data)
         self._write_audio(project_path, story, endings)
+        self._write_assets(project_path, story, characters)
         self._run_qa(project_path, story, endings)
 
         self._report_state_warnings()
@@ -767,6 +768,9 @@ class VisualNovelGenerator(BaseGenerator):
                 "title": event_title,
                 "event_title": event_title,
                 "atmosphere": atmosphere,
+                "location": event.get("location", ""),
+                "time": event.get("time", ""),
+                "tension": event.get("tension", 0),
                 "lines": [],
                 "choices": [],
                 "conditional_lines": [],
@@ -881,9 +885,16 @@ class VisualNovelGenerator(BaseGenerator):
             "choices": []
         }
 
+        locations = []
+        for ch in chapters:
+            loc = ch.get("location", "")
+            if loc and loc not in locations:
+                locations.append(loc)
+
         story = {
             "title": world.get("name", "视觉小说"),
             "description": world.get("description", ""),
+            "locations": locations,
             "outline": outline,  # 包含大纲
             "themes": themes,
             "atmosphere": atmosphere,
@@ -962,21 +973,42 @@ class VisualNovelGenerator(BaseGenerator):
         desc = event.get("description", "")
         event_chars = event.get("characters", [])
         consequences = event.get("consequences", "")
+        present = event.get("present") or event_chars
+        location = event.get("location", "")
+        scene_time = event.get("time", "")
+        tension = event.get("tension")
+        source_quote = event.get("source_quote", "")
 
         # 章节标题卡
         lines.append({"speaker": "narrator", "text": f"━━ {title} ━━", "effect": "chapter_title"})
+
+        # 场景头（地点/时间/在场）：让玩家先"站进"这个场面
+        scene_head = []
+        if location:
+            scene_head.append(location)
+        if scene_time:
+            scene_head.append(scene_time)
+        if scene_head:
+            lines.append({
+                "type": "stage", "speaker": "narrator",
+                "text": " · ".join(scene_head),
+            })
 
         # 将描述拆分为段落，作为旁白
         desc_paragraphs = self._split_into_paragraphs(desc)
         for para in desc_paragraphs:
             lines.append({"type": "narration", "speaker": "narrator", "text": para})
 
+        # 原文原句：保真与文风锚点（避免整章都是分析摘要）
+        if source_quote and source_quote not in desc:
+            lines.append({"type": "narration", "speaker": "narrator", "text": f"「{source_quote}」"})
+
         # 在场角色（舞台指示）
-        if event_chars:
+        if present:
             lines.append({
                 "type": "stage",
                 "speaker": "narrator",
-                "text": "在场：" + "、".join(event_chars[:4]),
+                "text": "在场：" + "、".join(present[:4]),
             })
 
         # 后果过渡
@@ -2105,6 +2137,25 @@ func _make_tone(freq: float, duration: float, volume: float, decay: float) -> Au
                 "schema": self.state.to_json(),
                 "warnings": list(dict.fromkeys(self.state.warnings)),
             })
+
+    # ──────────────────────────── 素材清单 ────────────────────────────
+    def _write_assets(self, project_path: Path, story: Dict, characters: Dict) -> None:
+        """写出 assets/manifest.json（需要哪些图、命名约定、生成 prompt）。
+
+        只描述，不生产；缺素材时运行时用色块/剪影占位。
+        """
+        try:
+            from pi_mode.assets import write_manifest
+        except Exception as e:
+            print(f"[VN] 素材清单跳过: {e}")
+            return
+        try:
+            path = write_manifest(project_path, story, characters, self.design)
+            manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+            s = manifest["summary"]
+            print(f"[VN] 素材清单: {path}（背景 {s['backgrounds']} · 立绘 {s['portraits']}，全部可选）")
+        except Exception as e:
+            print(f"[VN] 素材清单生成失败（不影响游戏）: {e}")
 
     # ──────────────────────────── 音频 ────────────────────────────
     def _write_audio(self, project_path: Path, story: Dict, endings: Dict) -> None:

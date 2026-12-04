@@ -160,6 +160,25 @@ class TextAnalyzer:
                         "characters": [str(c) for c in event.get("characters", []) if c],
                         "consequences": str(event.get("consequences", ""))
                     }
+                    # 场景级字段（可选）：老数据没有这些键也能正常跑
+                    if event.get("location"):
+                        validated_event["location"] = str(event["location"])[:40]
+                    if event.get("time"):
+                        validated_event["time"] = str(event["time"])[:20]
+                    present = [str(c) for c in event.get("present", []) if c]
+                    if present:
+                        validated_event["present"] = present
+                    try:
+                        tension = int(event.get("tension", 0) or 0)
+                    except (TypeError, ValueError):
+                        tension = 0
+                    if 1 <= tension <= 10:
+                        validated_event["tension"] = tension
+                    if event.get("source_quote"):
+                        validated_event["source_quote"] = str(event["source_quote"])[:80]
+                    seeds = [str(x) for x in event.get("dialogue_seeds", []) if x]
+                    if seeds:
+                        validated_event["dialogue_seeds"] = seeds[:5]
                     validated["events"].append(validated_event)
         
         # 按 order 排序事件

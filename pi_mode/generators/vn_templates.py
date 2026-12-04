@@ -138,6 +138,7 @@ const SPEEDS: Array = [0.015, 0.03, 0.05]  # 快 / 中 / 慢
 @onready var knowledge_content = $KnowledgePanel/MarginContainer/VBox/KnowledgeContent
 @onready var click_continue = $ClickContinue
 @onready var typewriter_timer = $TypewriterTimer
+@onready var background = $Background
 
 ## ── 游戏数据 ──
 var story_data: Dictionary = {}
@@ -189,6 +190,12 @@ var auto_timer: Timer
 
 var save_manager: Node = null
 var audio: Node = null
+
+## ── 表现层（无美术素材也能跑：色块背景 + 剪影立绘占位） ──
+var portrait: ColorRect
+var portrait_image: TextureRect
+var portrait_label: Label
+var background_tween: Tween
 
 ## ── 初始化 ──
 func _ready() -> void:
@@ -315,6 +322,45 @@ func _build_ui() -> void:
     close.pressed.connect(func(): settings_panel.visible = false)
     sb.add_child(close)
 
+    # 立绘占位：有素材就贴图，没素材用角色色块 + 名牌
+    portrait = ColorRect.new()
+    portrait.anchor_left = 0.0
+    portrait.anchor_top = 0.5
+    portrait.anchor_bottom = 0.5
+    portrait.offset_left = 40
+    portrait.offset_top = -180
+    portrait.offset_right = 260
+    portrait.offset_bottom = 60
+    portrait.modulate = Color(1, 1, 1, 0.0)
+    portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    overlay.add_child(portrait)
+
+    portrait_image = TextureRect.new()
+    portrait_image.anchor_left = 0.0
+    portrait_image.anchor_top = 0.5
+    portrait_image.anchor_bottom = 0.5
+    portrait_image.offset_left = 40
+    portrait_image.offset_top = -220
+    portrait_image.offset_right = 300
+    portrait_image.offset_bottom = 60
+    portrait_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    portrait_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    portrait_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    portrait_image.visible = false
+    overlay.add_child(portrait_image)
+
+    portrait_label = Label.new()
+    portrait_label.anchor_left = 0.0
+    portrait_label.anchor_top = 0.5
+    portrait_label.anchor_bottom = 0.5
+    portrait_label.offset_left = 40
+    portrait_label.offset_top = 64
+    portrait_label.offset_right = 260
+    portrait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    portrait_label.add_theme_font_size_override("font_size", 13)
+    portrait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    overlay.add_child(portrait_label)
+
     auto_timer = Timer.new()
     auto_timer.one_shot = true
     auto_timer.timeout.connect(_on_auto_timeout)
@@ -377,9 +423,88 @@ func _load_chapter(chapter: Dictionary, chapter_id: String) -> void:
                 current_lines.append(line)
 
     current_line_index = 0
+    _apply_background(chapter)
     _unlock_knowledge(chapter_id)
     if audio != null:
         audio.play_bed_for_chapter(chapter_id)
+
+## ── 表现层：背景与立绘 ──
+func _location_color(location: String) -> Color:
+    if location == "":
+        return Color(0.08, 0.08, 0.12, 1)
+    # 由地点名派生稳定色相，保证同一地点每次都是同一种色调
+    var h: float = float(abs(hash(location)) % 360) / 360.0
+    return Color.from_hsv(h, 0.35, 0.22, 1.0)
+
+func _apply_background(chapter: Dictionary) -> void:
+    if background == null:
+        return
+    var location: String = str(chapter.get("location", ""))
+    var target := _location_color(location)
+
+    # 有背景素材就用素材，否则用地点色块
+    var image_path := "res://images/bg_%s.png" % _safe_id(location)
+    if location != "" and ResourceLoader.exists(image_path):
+        var tex := load(image_path)
+        if tex is Texture2D:
+            var tex_rect := TextureRect.new()
+            tex_rect.texture = tex
+            tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+            tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+            tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            background.add_child(tex_rect)
+
+    if background_tween != null and background_tween.is_valid():
+        background_tween.kill()
+    background_tween = create_tween()
+    background_tween.tween_property(background, "color", target, 0.6)
+
+func _safe_id(name: String) -> String:
+    # 只替换路径不安全字符；中文必须保留（否则所有地点都会退化成 default）
+    var unsafe := "\\/:*?\"<>| \t"
+    var out := ""
+    for i in range(name.length()):
+        var c := name[i]
+        if unsafe.contains(c):
+            out += "_"
+        else:
+            out += c
+    out = out.strip_edges()
+    while out.begins_with("_") or out.ends_with("_"):
+        out = out.trim_prefix("_").trim_suffix("_")
+    return out if out != "" else "default"
+
+func _update_portrait(speaker: String) -> void:
+    if portrait == null:
+        return
+    if speaker == "" or speaker == "narrator":
+        portrait.modulate.a = 0.0
+        if portrait_image != null:
+            portrait_image.visible = false
+        portrait_label.text = ""
+        return
+
+    var data: Dictionary = characters_data.get(speaker, {})
+    var sid: String = _safe_id(speaker)
+
+    # 有立绘素材就贴图，没有就用角色色块剪影占位
+    var texture: Texture2D = null
+    for candidate in ["res://images/portrait_%s.png" % sid, "res://images/portrait_%s_neutral.png" % sid]:
+        if ResourceLoader.exists(candidate):
+            var res = load(candidate)
+            if res is Texture2D:
+                texture = res
+                break
+    if portrait_image != null:
+        portrait_image.texture = texture
+        portrait_image.visible = texture != null
+    portrait.visible = texture == null
+
+    var tint := Color.html(data.get("color", "#8899AA"))
+    tint.a = 1.0
+    portrait.color = tint
+    portrait.modulate.a = 0.22
+    portrait_label.text = speaker
 
 func _show_chapter_title_and_start(title: String) -> void:
     if title:
@@ -421,6 +546,7 @@ func _show_current_line() -> void:
         speaker_label.visible = true
         var char_data: Dictionary = characters_data.get(speaker, {})
         speaker_label.add_theme_color_override("font_color", Color.html(char_data.get("color", "#FFFFFF")))
+    _update_portrait(speaker)
 
     if line_type == "aside":
         _start_typewriter("[i]%s[/i]" % text)
@@ -442,8 +568,14 @@ func _start_typewriter(text: String) -> void:
     is_typing = true
     text_box.text = ""
     click_continue.visible = false
-    typewriter_timer.wait_time = SKIP_INTERVAL if skip_mode else SPEEDS[text_speed_index]
+    var base: float = SPEEDS[text_speed_index]
+    if _chapter_tension() >= 7:
+        base *= 1.5  # 高张力章节：慢一点，让压迫感成立
+    typewriter_timer.wait_time = SKIP_INTERVAL if skip_mode else base
     typewriter_timer.start()
+
+func _chapter_tension() -> int:
+    return int(_get_chapter_data(current_chapter_id).get("tension", 0))
 
 func _on_typewriter_tick() -> void:
     if displayed_chars < current_text.length():

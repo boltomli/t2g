@@ -1,5 +1,39 @@
 # 更新日志
 
+## 2026-07-06 第三批：场景级分析、表现层、素材清单
+
+### 新增
+
+- **场景级分析**：`prompts/analyze.txt` 的 event 增加可选字段
+  `location / time / present / tension / source_quote / dialogue_seeds`；
+  `analyze.py` 校验时容忍缺失（老分析结果不受影响）
+  - VN 章节新增场景头（地点 · 时间）、在场提示，并引用原文原句，避免整章都是分析摘要
+- **表现层（无美术素材也能跑）**
+  - 背景：按 `chapter.location` 派生稳定色调 + 0.6s 淡入；存在
+    `res://images/bg_<id>.png` 时自动贴图
+  - 立绘：非旁白说话时显示角色色块剪影 + 名牌；存在 `res://images/portrait_<id>.png`
+    时换成贴图（`_neutral` 回退）
+  - 节奏：`tension >= 7` 的章节字速放慢 1.5 倍
+- **素材管线 `pi_mode/assets.py`** → `assets/manifest.json` + `assets/README.md`
+  - 列出需要的背景/立绘、目标路径、尺寸、生成 prompt、降级方案；全部标记为可选
+  - CLI：`python -m pi_mode.assets <项目目录>`
+
+### 修复
+
+- **中文名退化**：`_safe_id` 原来只保留 ASCII，导致所有中文地点退化成 `default`
+  共用一张背景；改为只替换路径不安全字符，保留中文（Python 与 GDScript 两侧一致）
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| Python 回归 | 35/35、13/13、10/10 通过 |
+| Godot headless | 背景随地点变色并淡入；立绘占位随说话人显隐；`_safe_id` 保留中文 |
+| 场景字段 | 4 章带 location/tension 的产物：场景头、原文引用、`story.locations` 去重正确 |
+| 素材清单 | 背景 4 / 立绘 3，全部可选且带降级；中文文件名正确 |
+
+---
+
 ## 2026-07-06 第二批：便捷系统、设计层、质量闸门
 
 ### 新增
