@@ -242,10 +242,14 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 
 | 阶段 | 内容 | 说明 |
 |---|---|---|
-| **P0 缺陷** | 选项文本丢失、game_state 不累积、flag/关系无 schema、goal 当台词、endings 无 trigger、知识解锁越界、运行时硬编码 flag 与死代码、Twine flag/结局失效 | 改动小、收益最大，先做 |
-| **P1 重要** | 状态契约（声明式 state vars）+ 条件表达式求值（结局 trigger、conditional_lines 回响）+ VN 必备系统（backlog/auto/skip/存档/流程图）+ 音频首版（内容包计划 + 运行时消费层） | 让"选择真的有后果" |
-| **P2** | design.json 设计中间层 + 场景级分析 + 机制级推荐 + 表现层（背景/立绘占位/转场）+ 质量闸门 | 从"能跑"到"好玩" |
-| **P3** | 统一叙事中间格式（Ink）、自动试玩 bot、素材管线 | 规模化 |
+| **P0 缺陷** ✅ | 选项文本丢失、game_state 不累积、flag/关系无 schema、goal 当台词、endings 无 trigger、知识解锁越界、运行时硬编码 flag 与死代码、Twine flag/结局失效 | 改动小、收益最大，先做 |
+| **P1 重要** ✅ | 状态契约（声明式 state vars）+ 条件表达式求值（结局 trigger、conditional_lines 回响）+ VN 必备系统（backlog/auto/skip/存档/流程图）+ 音频首版（内容包计划 + 运行时消费层） | 让"选择真的有后果" |
+| **P2** ✅ | design.json 设计中间层 + 场景级分析 + 机制级推荐 + 表现层（背景/立绘占位/转场）+ 质量闸门与自动试玩 + 素材清单 | 从"能跑"到"好玩" |
+| **P3** | 统一叙事中间格式（Ink）与多引擎渲染 | 规模化，未开始 |
+
+> P0–P2 已落地并验证；唯一未做的是 P3 的「统一叙事中间格式（Ink）」——
+> 目前 VN（Godot）与 Twine（HTML）各自渲染同一份 story/state 语义，
+> 换 Ink 属于架构演进，收益在于跨引擎复用与更强的条件/变量语法。
 
 ---
 
