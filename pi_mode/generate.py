@@ -35,7 +35,7 @@ class GameGenerator:
     def __init__(self, output_dir: str = DEFAULT_OUTPUT_DIR):
         self.output_dir = Path(output_dir)
     
-    def generate_game(self, analysis_file: str, game_type: str, game_config: Optional[Dict] = None, use_llm: bool = True) -> str:
+    def generate_game(self, analysis_file: str, game_type: str, game_config: Optional[Dict] = None, use_llm: bool = True, vn_options: Optional[Dict] = None) -> str:
         """生成游戏"""
         # Twine 类型使用专用生成器
         if game_type == "twine" and TwineGenerator is not None:
@@ -47,7 +47,7 @@ class GameGenerator:
         if game_type == "visual_novel" and VisualNovelGenerator is not None:
             print("使用视觉小说专用生成器...")
             generator = VisualNovelGenerator(str(self.output_dir))
-            return generator.generate(analysis_file, use_llm=use_llm)
+            return generator.generate(analysis_file, use_llm=use_llm, **(vn_options or {}))
 
         # Quiz 类型使用专用生成器
         if game_type == "quiz" and QuizGenerator is not None:
@@ -656,6 +656,10 @@ def main():
     parser.add_argument("--text-file", help="直接从文本文件生成（仅 quiz 类型支持）")
     parser.add_argument("-q", "--questions", type=int, default=10, help="Quiz 题目数量（默认10）")
     parser.add_argument("--no-llm", action="store_true", help="不使用LLM生成分支剧情（使用模板回退）")
+    parser.add_argument("--with-media-plan", action="store_true",
+                       help="VN：追加 L1 媒体计划阶段（只出计划，不生产素材）")
+    parser.add_argument("--media-layer", choices=["auto", "off", "force"], default="auto",
+                       help="VN：可选媒体层注入模式（默认 auto：探测到外部实现则让路）")
     parser.add_argument("--no-cache", action="store_true", help="跳过缓存，强制重新生成")
     parser.add_argument("--cache-info", action="store_true", help="显示VN生成器缓存信息")
     parser.add_argument("--clear-cache", action="store_true", help="清除VN生成器缓存")
@@ -729,6 +733,10 @@ def main():
                 args.analysis, args.type,
                 game_config=game_config or None,
                 use_llm=not args.no_llm,
+                vn_options={
+                    "with_media_plan": args.with_media_plan,
+                    "media_layer": args.media_layer,
+                },
             )
         
         # 如果指定了名称，重命名目录（跳过同名情况）

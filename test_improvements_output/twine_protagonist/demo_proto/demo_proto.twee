@@ -1,0 +1,304 @@
+:: StoryData
+{
+  "tags": "",
+  "color": "#000000",
+  "name": "鲁镇",
+  "format-version": "2.0.0",
+  "format": "Chapbook",
+  "uuid": "7e51823a-a30f-43e1-a938-d3f68c0d07a6"
+}
+
+:: Story stylesheet
+/* Text2Game Twine Story Styles */
+body {
+  background: #1a1a2e;
+  color: #e0e0e0;
+}
+
+#page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* 段落标题 */
+.passage h1, .passage h2 {
+  color: #e8d4b4;
+  border-bottom: 1px solid #333;
+  padding-bottom: 0.5rem;
+}
+
+/* 链接样式 */
+a {
+  color: #b4d4e8;
+  text-decoration: none;
+  border-bottom: 1px dotted #b4d4e8;
+  transition: all 0.2s;
+}
+a:hover {
+  color: #e8b4b8;
+  border-bottom-color: #e8b4b8;
+}
+
+/* Fork 选项 */
+.fork a {
+  display: block;
+  padding: 0.8rem 1.2rem;
+  margin: 0.5rem 0;
+  background: rgba(180, 212, 232, 0.08);
+  border: 1px solid rgba(180, 212, 232, 0.2);
+  border-radius: 6px;
+  border-bottom: none;
+  transition: all 0.25s;
+}
+.fork a:hover {
+  background: rgba(180, 212, 232, 0.15);
+  border-color: rgba(180, 212, 232, 0.4);
+  transform: translateX(4px);
+}
+
+/* 角色名着色 */
+.speaker-narrator { color: #999; font-style: italic; }
+.speaker-character { color: #e8b4b8; font-weight: bold; }
+
+/* 章节分隔 */
+hr {
+  border: none;
+  border-top: 1px solid #333;
+  margin: 2rem 0;
+}
+
+/* 结局标题 */
+.ending-title {
+  text-align: center;
+  font-size: 1.5rem;
+  color: #e8d4b4;
+  margin: 2rem 0;
+}
+
+/* 知识碎片 */
+.knowledge-box {
+  background: rgba(232, 212, 180, 0.08);
+  border-left: 3px solid #e8d4b4;
+  padding: 1rem;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+
+:: Story script
+// Text2Game Twine Story JavaScript
+window.t2gCharacters = {"掌柜": "#E8B4B8", "孔乙己": "#B4D4E8"};
+
+
+:: Start
+config:
+  page-transition: fade
+story.initialPassage: 'Start'
+good_count: 0
+bad_count: 0
+--
+
+*压抑*
+
+**【设定】**
+- 时代：清末
+- 地点：酒店
+
+> 阶层与金钱
+
+市井切片
+
+**【人物】**
+- **掌柜** — 店主（世故）
+- **孔乙己** — 穷书生（清贫）
+
+---
+
+*故事，从这里开始……*
+
+[[开始->Chapter_01]]
+
+:: Chapter_01 [chapter]
+## 柜台前
+
+掌柜把铜钱排在柜台上。
+
+*在场：孔乙己、掌柜*
+
+*众人看着*
+
+---
+
+> [[直面「体面与生存」->Chapter_02][add('good_count', 1); set('ch01_faced', true)]]
+*承担后果，也不退让*
+
+> [[避开锋芒->Chapter_02][add('bad_count', 1); set('ch01_avoided', true)]]
+*先把眼前这一关过去*
+
+
+:: Chapter_02 [chapter]
+## 笑声里
+
+短衣帮又笑了一阵。
+
+*在场：孔乙己*
+
+*他低下头*
+
+[if ch01_faced == 1]
+上一回你“直面「体面与生存」”，这件事并未就此过去。
+[/if]
+
+[if ch01_avoided == 1]
+上一回你“避开锋芒”，这件事并未就此过去。
+[/if]
+
+---
+
+> [[直面「体面与生存」->Chapter_03][add('good_count', 1); set('ch02_faced', true)]]
+*承担后果，也不退让*
+
+> [[避开锋芒->Chapter_03][add('bad_count', 1); set('ch02_avoided', true)]]
+*先把眼前这一关过去*
+
+
+:: Chapter_03 [chapter]
+## 门槛外
+
+再没人问他茴字怎么写。
+
+*在场：孔乙己*
+
+*他不再来*
+
+[if ch02_faced == 1]
+上一回你“直面「体面与生存」”，这件事并未就此过去。
+[/if]
+
+[if ch02_avoided == 1]
+上一回你“避开锋芒”，这件事并未就此过去。
+[/if]
+
+---
+
+> [[直面「体面与生存」->Ending_Router][add('good_count', 1); set('ch03_faced', true)]]
+*承担后果，也不退让*
+
+> [[避开锋芒->Ending_Router][add('bad_count', 1); set('ch03_avoided', true)]]
+*先把眼前这一关过去*
+
+
+:: Ending_Router [ending]
+## 你的选择
+
+{story.state.get('good_count', 0)} 次坚守，{story.state.get('bad_count', 0)} 次退让。
+
+---
+
+[if bad_count >= 1]
+## ═══ 堕落结局 ═══
+
+孔乙己在关键处一次次选择了退让与回避。
+
+孔乙己的命运，最终落在了「体面」之上。
+
+*而鲁镇依旧如常。*
+
+[else]
+[if good_count >= 1]
+## ═══ 希望结局 ═══
+
+孔乙己在关键处一次次选择了不退让。
+
+孔乙己的命运，最终落在了「体面」之上。
+
+*而鲁镇依旧如常。*
+
+[else]
+## ═══ 平凡结局 ═══
+
+孔乙己在两难之间走完了整个故事。
+
+孔乙己的命运，最终落在了「体面」之上。
+
+*而鲁镇依旧如常。*
+
+[/if]
+[/if]
+
+---
+
+[[重新开始->Start]]
+
+:: Ending_Good [ending]
+## ═══ 希望结局 ═══
+
+孔乙己在关键处一次次选择了不退让。
+
+孔乙己的命运，最终落在了「体面」之上。
+
+*而鲁镇依旧如常。*
+
+---
+
+[[重新开始->Start]]
+
+:: Ending_Normal [ending]
+## ═══ 平凡结局 ═══
+
+孔乙己在两难之间走完了整个故事。
+
+孔乙己的命运，最终落在了「体面」之上。
+
+*而鲁镇依旧如常。*
+
+---
+
+[[重新开始->Start]]
+
+:: Ending_Bad [ending]
+## ═══ 堕落结局 ═══
+
+孔乙己在关键处一次次选择了退让与回避。
+
+孔乙己的命运，最终落在了「体面」之上。
+
+*而鲁镇依旧如常。*
+
+---
+
+[[重新开始->Start]]
+
+:: Knowledge_World [knowledge]
+## 关于这个世界
+
+市井切片
+
+阶层与金钱
+
+---
+
+{back link}
+
+:: Knowledge_掌柜 [knowledge]
+## 关于 掌柜
+
+**店主**
+
+算得清账
+
+---
+
+{back link}
+
+:: Knowledge_孔乙己 [knowledge]
+## 关于 孔乙己
+
+**穷书生**
+
+考不中的读书人
+
+---
+
+{back link}

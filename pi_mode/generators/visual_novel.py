@@ -8,7 +8,7 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 # 确保项目根目录在 sys.path 中（支持直接运行）
 _PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -21,6 +21,13 @@ from pi_mode.story_state import StoryState, merge_state_changes, format_game_sta
 from pi_mode.generators.vn_templates import GAME_SCENE_GD, SAVE_MANAGER_GD
 from pi_mode.design import build_design
 
+
+# 媒体骨架（可选）：只做计划/绑定/降级，不发起任何生成
+from pi_mode.media import compat as media_compat
+from pi_mode.media.bind import build_bind as build_media_bind
+from pi_mode.media.contracts import MediaPlan
+
+_MEDIA_LAYER_SRC = Path(__file__).parent.parent / "media" / "runtime" / "t2g_media_layer.gd"
 
 class VisualNovelGenerator(BaseGenerator):
     """视觉小说游戏生成器 - 充分利用分析结果中的所有数据，支持LLM分支剧情"""
@@ -36,11 +43,18 @@ class VisualNovelGenerator(BaseGenerator):
         self._endings_prompt: Optional[str] = None
         self.state: Optional[StoryState] = None
         self.design: Dict = {}
+        self._media_plan_prompt: Optional[str] = None
 
     # ──────────────────────────── 主入口 ────────────────────────────
     def generate(self, analysis_file: str, output_name: Optional[str] = None,
-                 use_llm: bool = True) -> str:
-        """生成完整的视觉小说项目"""
+                 use_llm: bool = True, with_media_plan: bool = False,
+                 media_layer: str = "auto") -> str:
+        """生成完整的视觉小说项目
+
+        Args:
+            with_media_plan: 是否调用 LLM 生成媒体计划（只出计划，不生产素材）
+            media_layer: 可选媒体层注入模式 auto | off | force
+        """
         analysis = self._load_analysis(analysis_file)
         # 用源文件名做目录名，而不是世界名
         game_name = output_name or self._derive_name(analysis, analysis_file)
@@ -92,12 +106,24 @@ class VisualNovelGenerator(BaseGenerator):
         endings = self._build_endings(analysis_data, story)
         knowledge = self._build_knowledge(analysis_data, story)
 
+        # ── 媒体骨架：计划（可选）+ 绑定契约（总是）──
+        media_plan = None
+        media_bind = None
+        if media_layer != "off" or with_media_plan:
+            if with_media_plan:
+                media_plan = self._generate_media_plan(analysis_data, story, endings)
+            media_bind = self._build_media_bind(
+                media_plan, story, characters, endings, project_path
+            )
+
         self._write_project_godot(project_path, analysis_data)
-        self._write_data(project_path, story, characters, relationships, endings, knowledge, analysis_data)
+        self._write_data(project_path, story, characters, relationships, endings,
+                         knowledge, analysis_data, media_plan, media_bind)
         self._write_scenes(project_path)
         self._write_scripts(project_path, story, characters, endings, analysis_data)
         self._write_audio(project_path, story, endings)
         self._write_assets(project_path, story, characters)
+        self._write_media_layer(project_path, media_layer)
         self._run_qa(project_path, story, endings)
 
         self._report_state_warnings()
@@ -709,7 +735,8 @@ class VisualNovelGenerator(BaseGenerator):
     # ──────────────────────────── 目录结构 ────────────────────────────
     def _create_dirs(self, project_path: Path) -> None:
         for d in ["", "scenes", "scripts", "data", "resources/fonts",
-                   "resources/images", "resources/music", "resources/sounds"]:
+                   "resources/images", "resources/music", "resources/sounds",
+                   "resources/video"]:
             (project_path / d).mkdir(parents=True, exist_ok=True)
 
     # ══════════════════════════════════════════════════════════════════
@@ -2119,7 +2146,8 @@ func _make_tone(freq: float, duration: float, volume: float, decay: float) -> Au
     # ──────────────────────────── 数据文件 ────────────────────────────
     def _write_data(self, project_path: Path, story: Dict, characters: Dict,
                     relationships: Dict, endings: Dict, knowledge: List[Dict],
-                    analysis: Dict) -> None:
+                    analysis: Dict, media_plan: Optional[Dict] = None,
+                    media_bind: Optional[Dict] = None) -> None:
         data_dir = project_path / "data"
         data_dir.mkdir(exist_ok=True)
 
@@ -2137,6 +2165,12 @@ func _make_tone(freq: float, duration: float, volume: float, decay: float) -> Au
                 "schema": self.state.to_json(),
                 "warnings": list(dict.fromkeys(self.state.warnings)),
             })
+
+        # 媒体骨架：计划（仅有 LLM 计划时）+ 绑定契约（运行时唯一数据源）
+        if media_plan is not None:
+            self._write_json(data_dir / "media_plan.json", media_plan)
+        if media_bind is not None:
+            self._write_json(data_dir / "media_bind.json", media_bind)
 
     # ──────────────────────────── 素材清单 ────────────────────────────
     def _write_assets(self, project_path: Path, story: Dict, characters: Dict) -> None:
@@ -2179,6 +2213,172 @@ func _make_tone(freq: float, duration: float, volume: float, decay: float) -> Au
 
     def _write_json(self, path: Path, data) -> None:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # ══════════════════════════════════════════════════════════════════
+    #  媒体骨架（可选）：只出计划 / 绑定 / 降级层，不发起任何生成
+    # ══════════════════════════════════════════════════════════════════
+    def _build_media_summary(self, analysis: Dict, story: Dict, endings: Dict) -> Dict:
+        """构建喂给媒体计划提示词的精简输入（不发送完整原文）"""
+        chapters = []
+        for ch in story.get("chapters", []) or []:
+            if not isinstance(ch, dict):
+                continue
+            chapters.append({
+                "id": ch.get("id"),
+                "title": ch.get("title"),
+                "location": ch.get("location", ""),
+                "atmosphere": ch.get("atmosphere", ""),
+                "has_choices": bool(ch.get("choices")),
+            })
+
+        def _edge(key: str) -> Dict:
+            node = story.get(key)
+            if not isinstance(node, dict):
+                return {}
+            return {"id": node.get("id", key), "title": node.get("title", "")}
+
+        chars = []
+        for c in (analysis.get("characters") or [])[:6]:
+            if not isinstance(c, dict):
+                continue
+            chars.append({
+                "name": c.get("name"),
+                "role": c.get("role"),
+                "traits": (c.get("traits") or [])[:4],
+            })
+
+        ending_list = []
+        if isinstance(endings, dict):
+            for eid, e in endings.items():
+                if not isinstance(e, dict):
+                    continue
+                ending_list.append({
+                    "id": eid,
+                    "title": e.get("title", ""),
+                    "description": str(e.get("description", ""))[:80],
+                })
+
+        return {
+            "world": analysis.get("world", {}),
+            "characters": chars,
+            "themes": analysis.get("themes", []),
+            "atmosphere": analysis.get("atmosphere", ""),
+            "prologue": _edge("prologue"),
+            "chapters": chapters,
+            "epilogue": _edge("epilogue"),
+            "endings": ending_list,
+        }
+
+    def _generate_media_plan(self, analysis: Dict, story: Dict,
+                             endings: Dict) -> Optional[Dict]:
+        """L1：调用 LLM 生成媒体计划（只出计划，不生产素材）
+
+        任何失败都返回 None —— 运行时回退到色块 / 剪影 / 静音。
+        """
+        if not self.llm or not self.llm.check_available():
+            print("  [Media] LLM 不可用，跳过媒体计划（运行时走色块/剪影兜底）")
+            return None
+
+        prompt_tpl = self._load_prompt("media_plan.txt")
+        if not prompt_tpl:
+            print("  [Media] 未找到 prompts/media_plan.txt，跳过媒体计划")
+            return None
+        self._media_plan_prompt = prompt_tpl
+
+        summary = self._build_media_summary(analysis, story, endings)
+        cache_key = self.cache.get_cache_key(summary, prefix="media_plan")
+        cached = self.cache.load_from_cache(cache_key)
+        if cached:
+            return cached
+
+        prompt = prompt_tpl.format(text=json.dumps(summary, ensure_ascii=False, indent=2))
+        messages = [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": "请基于以上故事数据，输出媒体计划 JSON。"},
+        ]
+
+        print("  [Media] 生成媒体计划...")
+        max_retries = self.llm.max_retries if self.llm else 3
+        for attempt in range(max_retries):
+            if attempt > 0:
+                time.sleep(2 * attempt)
+            try:
+                response = self.llm.chat_completion(messages)
+            except Exception as e:
+                print(f"  [Media] 媒体计划生成异常: {e}")
+                continue
+            if not response or not response.get("choices"):
+                continue
+
+            content = response["choices"][0]["message"]["content"]
+            parsed = self._parse_llm_json(content)
+            plan = MediaPlan.from_dict(parsed) if parsed else None
+            if plan is None or not plan.items:
+                continue
+
+            data = plan.to_dict()
+            self.cache.save_to_cache(cache_key, data, preview=data.get("style", ""))
+            print(f"  [Media] OK 媒体计划: {len(plan.items)} 项 / tier={plan.tier}")
+            return data
+
+        print("  [Media] 媒体计划生成失败，回退到色块/剪影兜底")
+        return None
+
+    def _build_media_bind(self, media_plan: Optional[Dict], story: Dict,
+                          characters: Dict, endings: Dict,
+                          project_path: Path) -> Dict:
+        """生成 data/media_bind.json（运行时唯一契约；存完整 res:// 路径）"""
+        caps = media_compat.detect(project_path)
+        plan = None
+        if media_plan:
+            plan = MediaPlan.from_dict(media_plan, source=str(media_plan.get("source", "llm")))
+        return build_media_bind(
+            plan,
+            story=story,
+            characters=characters,
+            endings=endings,
+            project_path=project_path,
+            caps=caps,
+        )
+
+    def _write_media_layer(self, project_path: Path, mode: str = "auto") -> None:
+        """注入可选媒体层（autoload）；存在外部实现时让路，不覆盖"""
+        caps = media_compat.detect(project_path)
+        allowed, reason = media_compat.media_layer_allowed(project_path, caps, mode)
+        if not allowed:
+            print(f"  [Media] 跳过媒体层注入: {reason}")
+            return
+        if not _MEDIA_LAYER_SRC.exists():
+            print("  [Media] 未找到运行时媒体层模板，跳过注入")
+            return
+
+        dst = project_path / "scripts" / media_compat.OUR_LAYER_SCRIPT
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(_MEDIA_LAYER_SRC.read_text(encoding="utf-8"), encoding="utf-8")
+        self._inject_autoload(project_path)
+        print(f"  [Media] 已注入可选媒体层: scripts/{media_compat.OUR_LAYER_SCRIPT}"
+              f"（autoload: {media_compat.OUR_AUTOLOAD}）")
+
+    def _inject_autoload(self, project_path: Path) -> None:
+        """把媒体层注册为 autoload（已有 [autoload] 段则插入，不覆盖已有条目）"""
+        pg = project_path / "project.godot"
+        if not pg.exists():
+            return
+        entry = f'{media_compat.OUR_AUTOLOAD}="*res://scripts/{media_compat.OUR_LAYER_SCRIPT}"'
+        lines = pg.read_text(encoding="utf-8").splitlines()
+        out: List[str] = []
+        inserted = False
+        for line in lines:
+            out.append(line)
+            if line.strip() == "[autoload]" and not inserted:
+                out.append("")
+                out.append(entry)
+                inserted = True
+        if not inserted:
+            if out and out[-1].strip() != "":
+                out.append("")
+            out.extend(["[autoload]", "", entry])
+        pg.write_text("\n".join(out) + "\n", encoding="utf-8")
 
     # ──────────────────────────── 工具方法 ────────────────────────────
     @staticmethod

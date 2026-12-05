@@ -60,6 +60,23 @@ python generate.py --analysis <analysis_file> --type <game_type> [--output <outp
 
 可通过环境变量或命令行参数修改。
 
+### 媒体骨架（可选）
+
+视觉小说支持可选的背景/立绘/视频/音乐。默认 `dry-run`：只出计划，不发起生成。
+
+```bash
+python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn --with-media-plan
+python -m pi_mode.media generated_games/my_vn plan     # 任务表 + 人读报告
+python -m pi_mode.media generated_games/my_vn status   # 任务/报告/外部能力探测
+python -m pi_mode.media generated_games/my_vn generate --backend dryrun --kind image
+```
+
+- `--media-layer auto|off|force`：控制是否注入可选运行时媒体层（默认 auto，探测到外部实现则让路）
+- 缺素材自动降级：视频 → 图片 → 色块；立绘 → 程序化剪影；无 BGM → 静音
+- 后端：`dryrun`（默认）/ `external`（复用外部实现）可用；`mcode` / `openai` 需接入第三方 API，本期为占位
+
+详见 `docs/MEDIA_SKELETON.md`。
+
 ## 在Pi中使用
 
 ### 方法1: 使用Pi技能

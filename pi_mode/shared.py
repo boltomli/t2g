@@ -47,6 +47,24 @@ DEFAULT_CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "8000"))
 DEFAULT_ENABLE_REASONING = os.getenv("ENABLE_REASONING", "false").lower() == "true"
 
 
+# ── 媒体骨架配置（全部可选；缺省 = dry-run 且禁止任何生成）──────
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+
+
+DEFAULT_MEDIA_BACKEND = os.getenv("MEDIA_BACKEND", "dryrun")
+DEFAULT_MEDIA_TIER = os.getenv("MEDIA_TIER", "standard")
+# 0 = 禁止该类生成（安全默认）；需显式改 .env 或 CLI 参数才放开
+DEFAULT_MEDIA_MAX_IMAGES = _env_int("MEDIA_MAX_IMAGES", 0)
+DEFAULT_MEDIA_MAX_VIDEOS = _env_int("MEDIA_MAX_VIDEOS", 0)
+DEFAULT_MEDIA_MAX_MUSIC = _env_int("MEDIA_MAX_MUSIC", 0)
+DEFAULT_MEDIA_BG_SIZE = os.getenv("MEDIA_BG_SIZE", "1280x720")
+DEFAULT_MCODE_TOOLS_BIN = os.getenv("MCODE_TOOLS_BIN", "mcode-tools")
+
+
 class LLMClient:
     """
     统一 LLM 客户端，与 LM Studio / OpenAI 兼容 API 通信。

@@ -110,28 +110,36 @@ Based on branch plans, generates:
 
 ```
 generated_games/<name>/
-├── project.godot              # Godot project config
+├── project.godot              # Project config (autoload added when media layer is on)
 ├── data/
 │   ├── story.json             # All dialogue lines and choices
 │   ├── characters.json        # Character profiles
 │   ├── relationships.json     # Relationship definitions
-│   ├── endings.json           # Ending conditions and text
+│   ├── endings.json           # Ending text
 │   ├── knowledge.json         # Collectible knowledge fragments
-│   └── world.json             # World setting
+│   ├── world.json             # World setting
+│   ├── analysis_full.json     # Full analysis result
+│   ├── media_plan.json        # Media plan (only with --with-media-plan)
+│   └── media_bind.json        # Media binding contract (runtime's only source)
 ├── scenes/
 │   ├── game.tscn              # Main game scene
-│   └── ui/
-│       ├── dialogue_box.tscn  # Dialogue UI
-│       ├── choice_panel.tscn  # Choice UI
-│       └── title_screen.tscn  # Title screen
+│   └── main_menu.tscn         # Main menu
 ├── scripts/
-│   ├── game_manager.gd        # Core game logic
-│   ├── dialogue_manager.gd    # Typewriter + dialogue flow
-│   ├── choice_manager.gd      # Choice handling + consequences
-│   ├── relationship_manager.gd # Relationship value tracking
-│   └── save_system.gd         # Save/load functionality
-└── metadata.json              # Generation metadata
+│   ├── game_scene.gd          # Typewriter / choices / endings / knowledge
+│   ├── data_manager.gd        # Data loading and state
+│   ├── main_menu.gd           # Main menu
+│   └── t2g_media_layer.gd     # Optional media layer (autoload T2GMedia, deletable)
+├── resources/
+│   ├── images/                # Backgrounds / portraits (optional, degrades)
+│   ├── video/                 # Animated backgrounds .ogv (optional, falls back to image)
+│   ├── music/                 # BGM (optional, silent when missing)
+│   └── sounds/
+└── assets/                    # Media task table / report (after `pi_mode.media plan`)
 ```
+
+Deleting `scripts/t2g_media_layer.gd` and the `[autoload]` block returns the project
+to a no-media-layer state; deleting assets under `resources/` returns it to
+solid color + silhouette + silence (the game stays playable either way).
 
 ## Prompt Templates
 
@@ -140,6 +148,20 @@ generated_games/<name>/
 | `outline.txt` | Generate 3-act story structure with branch points |
 | `branch_planning.txt` | Plan branching directions per event |
 | `vn_branches.txt` | Generate specific dialogue from branch plans |
+| `media_plan.txt` | Decide which backgrounds/portraits/videos/music are worth making (plan only) |
+
+## Media (optional)
+
+```bash
+uv run python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn --with-media-plan
+uv run python -m pi_mode.media generated_games/my_vn plan   # tasks + human-readable report
+uv run python -m pi_mode.media generated_games/my_vn status # tasks / report / external caps
+```
+
+`--media-layer auto|off|force` controls whether the optional runtime layer
+(`scripts/t2g_media_layer.gd`, autoload `T2GMedia`) is injected. In `auto` mode it
+steps aside when the project already has an external media/audio layer.
+See `docs/MEDIA_SKELETON.md` and the `media-generator` skill.
 
 ## LLM Configuration
 

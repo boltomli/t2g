@@ -23,6 +23,7 @@
 | `pi_mode/generators/twine.py` | Twine/Chapbook 交互式故事生成（真实状态 + 结局路由） |
 | `pi_mode/generators/visual_novel.py` | Godot 视觉小说项目生成（数据驱动结局 / 条件回响 / 音频层） |
 | `pi_mode/generate.py` | 游戏生成统一入口 |
+| `pi_mode/media/` | 媒体骨架：计划 / 归一 / 降级（默认 dry-run，复用 assets/audio） |
 | `pi_mode/compile_twee.py` | .twee 编译为自包含 HTML（支持链接 setter 与 `[if]` 条件） |
 
 LLM 接口为 OpenAI 兼容 API，默认连接 LM Studio (`localhost:1234`)，配置见 `.env`。
@@ -39,6 +40,20 @@ LLM 接口为 OpenAI 兼容 API，默认连接 LM Studio (`localhost:1234`)，�
 批量计划）与 `data/audio.json`（运行时映射）。没有音频文件时游戏静默运行，
 不报错；生成步骤见 `audio/README.md`。
 
+### 媒体骨架（可选）
+
+在素材清单（`assets/manifest.json`）与音频计划之上，提供"先计划、后生产"的媒体管线：
+背景 / 立绘 / 动态背景 / CG / BGM。默认 `dry-run`：只出计划，不发起生成、不产生费用。
+缺任何素材都自动降级（视频 → 图片 → 色块，立绘 → 剪影，无 BGM → 静音），游戏永远可玩。
+探测到 `pi_mode.assets` / `pi_mode.audio` / `vn_templates` 时自动复用或让路，不覆盖。
+
+```bash
+uv run python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn --with-media-plan
+uv run python -m pi_mode.media generated_games/my_vn plan      # → assets/MEDIA_PLAN.md
+```
+
+详见 **[媒体骨架](docs/MEDIA_SKELETON.md)**。
+
 ## 测试
 
 ```bash
@@ -46,6 +61,7 @@ python test_system.py                 # 环境与基础组件
 python test_shared_and_generators.py  # 共享模块与生成器
 python test_vn_generator.py           # 视觉小说三阶段流程
 python test_improvements.py           # 状态契约 / Twine setter / 音频 / QA / 设计层
+python test_media_skeleton.py         # 媒体骨架：契约 / 闸门 / 依赖 / 降级
 ```
 
 ## 文档
@@ -55,6 +71,7 @@ python test_improvements.py           # 状态契约 / Twine setter / 音频 / Q
 - **[改进方案](docs/IMPROVEMENTS.md)** — 现状评估、状态契约、改进路线、音频方案
 - **[提示词](PROMPTS.md)** — LLM 提示词模板说明
 - **[Pi Mode](pi_mode/README.md)** — Python 脚本模式详解
+- **[媒体骨架](docs/MEDIA_SKELETON.md)** — 背景/立绘/视频/音乐的计划与降级契约
 
 ## 项目结构
 
@@ -67,6 +84,8 @@ python test_improvements.py           # 状态契约 / Twine setter / 音频 / Q
 │   ├── compile_twee.py      # Twee→HTML 编译
 │   ├── story_state.py       # 状态契约（flags/stats/relations + 条件）
 │   ├── audio.py             # 音频内容包计划（mrt-toolkit）
+│   ├── assets.py            # 素材清单（需求 / 命名约定 / prompt）
+│   ├── media/               # 媒体骨架（计划/归一/降级，复用上面两者）
 │   └── generators/          # 游戏生成器
 ├── docs/IMPROVEMENTS.md     # 改进方案（游戏设计重点）
 ├── godot_project/           # Godot 桌面应用

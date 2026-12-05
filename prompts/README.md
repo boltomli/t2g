@@ -9,6 +9,15 @@
 | analyze.txt | 文本分析 | 提取世界观、角色、冲突等信息 |
 | recommend.txt | 类型推荐 | 基于分析推荐游戏类型 |
 | merge.txt | 结果合并 | 合并多个分块分析结果 |
+| outline.txt | 故事大纲 | 三幕结构 / 分支点 / 结局变体 |
+| branch_planning.txt | 分支规划 | 先定走向方案，再生成对话 |
+| vn_branches.txt | 分支对话 | 视觉小说具体对话与后果 |
+| media_plan.txt | 媒体计划 | 决定做哪些背景/立绘/视频/音乐（只出计划，不生产） |
+
+## 花括号转义（容易踩坑）
+
+提示词用 `str.format()` 填参，所以模板里的 **JSON 花括号必须写成 `{{ }}`**，
+否则会报 `KeyError`。`media_plan.txt`、`outline.txt` 等都遵循这一约定。
 
 ## 设计原则
 

@@ -41,6 +41,25 @@ analysis.json
 3. `vn_branches.txt` 据此产出 `conditional_lines`（条件 + 1–3 行）
 4. 运行时按条件在章节开头插入这些行；Twine 侧对应 `echoes` → `[if flag]`
 
+## 媒体计划提示词（media_plan.txt）
+
+**用途**: 决定视觉小说需要哪些背景 / 立绘 / 动态背景 / CG / BGM，以及“为什么值得做”
+
+**特点**:
+- 只输出**语义绑定**（地点 / 角色 / 结局 / mood），**不输出文件名或路径**
+- 必须先给出 `chapter_locations`（章节 → 地点映射），否则无法按地点去重
+- 结果只落成计划（`data/media_plan.json`），不会发起任何生成
+- 遵守 `str.format()` 约定：JSON 花括号写作 `{{ }}`
+
+**流水线**:
+
+```bash
+uv run python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn --with-media-plan
+uv run python -m pi_mode.media generated_games/my_vn plan      # → assets/MEDIA_PLAN.md
+```
+
+详见 `docs/MEDIA_SKELETON.md`。
+
 ## 调优建议
 
 如果本地小模型输出不稳定：
