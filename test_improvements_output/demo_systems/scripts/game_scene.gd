@@ -78,6 +78,8 @@ var portrait: ColorRect
 var portrait_image: TextureRect
 var portrait_label: Label
 var background_tween: Tween
+## 背景贴图节点只创建一次，切章时换 texture（避免每章叠加一个 TextureRect）
+var background_art: TextureRect
 
 ## ── 初始化 ──
 func _ready() -> void:
@@ -324,17 +326,24 @@ func _apply_background(chapter: Dictionary) -> void:
     var location: String = str(chapter.get("location", ""))
     var target := _location_color(location)
 
-    # 有背景素材就用素材，否则用地点色块
+    # 背景贴图节点只建一次：重复 add_child 会让旧章节的图一直叠在上面
+    if background_art == null or not is_instance_valid(background_art):
+        background_art = TextureRect.new()
+        background_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+        background_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+        background_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        background_art.visible = false
+        background.add_child(background_art)
+
+    # 有背景素材就用素材，否则退回地点色块
+    var texture: Texture2D = null
     var image_path := "res://images/bg_%s.png" % _safe_id(location)
     if location != "" and ResourceLoader.exists(image_path):
-        var tex := load(image_path)
-        if tex is Texture2D:
-            var tex_rect := TextureRect.new()
-            tex_rect.texture = tex
-            tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-            tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-            tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-            background.add_child(tex_rect)
+        var res = load(image_path)
+        if res is Texture2D:
+            texture = res
+    background_art.texture = texture
+    background_art.visible = texture != null
 
     if background_tween != null and background_tween.is_valid():
         background_tween.kill()

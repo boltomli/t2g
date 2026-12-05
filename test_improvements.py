@@ -566,6 +566,40 @@ def test_scene_fields_and_assets() -> bool:
     return True
 
 
+def test_background_node_reused() -> bool:
+    """切章不得叠加背景节点。
+
+    历史缺陷：_apply_background() 每章 new 一个 TextureRect 加到 Background 上，
+    连续切章会一直往上叠旧背景（越往后越亮/越乱）。
+    现在改为复用单个 background_art 节点，只换 texture / visible。
+    """
+    from pi_mode.generators.vn_templates import GAME_SCENE_GD
+
+    body = GAME_SCENE_GD[GAME_SCENE_GD.index("func _apply_background"):]
+    body = body[: body.index("func _safe_id")]
+
+    assert "background_art" in GAME_SCENE_GD, "应声明可复用的背景贴图节点"
+    assert body.count("background.add_child") == 1, \
+        f"add_child 只允许出现一次（建节点时），实际 {body.count('background.add_child')} 次"
+    assert "background_art == null" in body, "add_child 前必须有空值守卫"
+    assert "background_art.texture = texture" in body, "切章应只替换 texture"
+    assert "tex_rect" not in body, "不应再每章 new 一个 TextureRect"
+    assert "background_art.visible = texture != null" in body, "无素材时应隐藏贴图退回色块"
+
+    # 生成物里也必须是修好的版本
+    analysis = _analysis()
+    analysis_file = TMP / "analysis_bg.json"
+    analysis_file.write_text(json.dumps(analysis, ensure_ascii=False), encoding="utf-8")
+    from pi_mode.generators.visual_novel import VisualNovelGenerator
+
+    gen = VisualNovelGenerator(str(TMP))
+    path = Path(gen.generate(str(analysis_file), "demo_bg", use_llm=False))
+    gd = (path / "scripts" / "game_scene.gd").read_text(encoding="utf-8")
+    assert "background_art" in gd, "生成的 game_scene.gd 应使用复用节点"
+    assert "tex_rect := TextureRect.new()" not in gd, "生成物不应残留每章 new 的写法"
+    return True
+
+
 def main() -> None:
     print("=" * 60)
     print("改进项回归测试")
@@ -586,6 +620,7 @@ def main() -> None:
         ("设计中间层", test_design_layer),
         ("生成物新系统", test_generated_systems),
         ("场景字段与素材清单", test_scene_fields_and_assets),
+        ("背景节点复用（不叠加）", test_background_node_reused),
     ]
 
     results = []
