@@ -20,6 +20,9 @@ ENV/
 # Generated games
 generated_games/
 
+# 测试产物（test_improvements.py 直接写到仓库根，每次跑都会重写）
+test_improvements_output/
+
 # IDE
 .vscode/
 .idea/
