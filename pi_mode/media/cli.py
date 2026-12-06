@@ -5,10 +5,13 @@
     python -m pi_mode.media <project> plan [--from-story] [--tier ...] [--max-images N]
     python -m pi_mode.media <project> status
     python -m pi_mode.media <project> generate --backend dryrun [--kind image|video|music]
-    python -m pi_mode.media <project> register --task-id <id> --src <file>
+    python -m pi_mode.media <project> register --task-id <id> --src <file> [--matte]
+    python -m pi_mode.media <project> matte --src <file> [--dst <file>] [--key-color auto]
+    python -m pi_mode.media <project> video-task --task-id <minimax_task_id> [--media-task-id <id>]
     python -m pi_mode.media <project> placeholder-audio [--mood calm] [--seconds 30]
 
 plan / status / dryrun / register / placeholder-audio 全部为纯本地操作，零生成成本。
+`--backend minimax` 会发起真实生成并计费，必须同时给 `--yes`。
 """
 
 from __future__ import annotations
@@ -19,7 +22,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from pi_mode.media import compat, executor, fallback
+from pi_mode.media import compat, executor, fallback, matting
+from pi_mode.media.backends.base import BackendNotAvailable, BackendNotConfirmed
 from pi_mode.media.bind import build_bind
 from pi_mode.media.contracts import MediaPlan
 from pi_mode.media.plan import derive_plan_from_story, plan_tasks, render_plan_markdown
@@ -156,6 +160,9 @@ def cmd_generate(args) -> int:
             "model": args.video_model,
             "duration": args.video_duration,
             "resolution": args.video_resolution,
+            "ratio": args.video_ratio,
+            # 默认无声：运行时 BGM 独立，且转码会剥离音轨
+            "generate_audio": bool(args.video_audio),
         }
 
     try:
@@ -166,9 +173,16 @@ def cmd_generate(args) -> int:
             only_category=args.kind,
             force=args.force,
             video_params=video_params,
+            confirm=args.yes,
         )
-    except Exception as exc:  # BackendNotAvailable 等
+    except BackendNotConfirmed as exc:
+        print(f"需要确认: {exc}", file=sys.stderr)
+        return 2
+    except BackendNotAvailable as exc:
         print(f"后端不可用: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"执行失败: {exc}", file=sys.stderr)
         return 2
 
     print(f"[OK] 完成（后端 {args.backend}）：跳过 {len(report['skipped'])} / 失败 {len(report['failed'])}")
@@ -195,6 +209,9 @@ def cmd_register(args) -> int:
             src=Path(args.src),
             node_id=args.node_id or "",
             keep_raw=not args.no_raw,
+            matte=args.matte,
+            matte_backend=args.matte_backend,
+            key_color=args.key_color,
         )
     except Exception as exc:
         print(f"登记失败: {exc}", file=sys.stderr)
@@ -203,6 +220,59 @@ def cmd_register(args) -> int:
     print(f"[OK] 已登记 {entry['id']} → {entry['target']}")
     if entry.get("raw"):
         print(f"  原件: {entry['raw']}")
+    if entry.get("matting"):
+        m = entry["matting"]
+        print(f"  抠图: {'成功' if m.get('ok') else '未完成'}（{m.get('method') or '-'}）"
+              f" {m.get('note', '')}")
+    return 0
+
+
+def cmd_matte(args) -> int:
+    """纯本地：把一张纯色背景图抠成透明背景（零成本，不调用任何第三方 API）"""
+    result = matting.apply_matting(
+        Path(args.src),
+        Path(args.dst) if args.dst else None,
+        key_color=args.key_color,
+        backend=args.backend,
+        similarity=args.similarity,
+        blend=args.blend,
+    )
+    print(f"抠图: {'成功' if result.ok else '未完成'}")
+    print(f"  方法: {result.method or '-'}　色键: {result.key_color or '-'}")
+    if result.transparent_ratio >= 0:
+        print(f"  透明像素: {result.transparent_ratio:.1%}")
+    print(f"  输出: {result.dst}")
+    if result.note:
+        print(f"  说明: {result.note}")
+    return 0 if result.ok else 1
+
+
+def cmd_video_task(args) -> int:
+    """查询 / 等待异步视频任务；成功后可下载并登记到媒体任务目标路径"""
+    project = Path(args.project)
+    try:
+        result = executor.poll_video_task(
+            project,
+            task_id=args.task_id,
+            backend_name=args.backend,
+            media_task_id=args.media_task_id,
+            timeout=args.timeout,
+            interval=args.interval,
+            download=not args.no_download,
+        )
+    except Exception as exc:  # 后端不可用 / 任务失败 / 超时
+        print(f"视频任务处理失败: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"任务 {result['task_id']}: {result['status']}")
+    if result.get("url"):
+        print(f"  成片: {result['url']}")
+    if result.get("registered"):
+        print(f"  已登记 → {result['registered']['target']}")
+        if result["registered"].get("raw"):
+            print(f"  原件: {result['registered']['raw']}")
+    if result.get("note"):
+        print(f"  注意: {result['note']}")
     return 0
 
 
@@ -257,13 +327,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.set_defaults(func=cmd_status)
 
     p_gen = sub.add_parser("generate", help="L3：执行任务表（默认 dryrun）")
-    p_gen.add_argument("--backend", default="dryrun", choices=["dryrun", "external", "mcode", "openai"])
+    p_gen.add_argument(
+        "--backend", default="dryrun",
+        choices=["dryrun", "external", "minimax", "mcode", "openai"],
+    )
     p_gen.add_argument("--kind", default=None, choices=["image", "video", "music"])
     p_gen.add_argument("--force", action="store_true", help="忽略已存在文件与缓存")
     p_gen.add_argument("--yes", action="store_true", help="确认提交（视频必需）")
     p_gen.add_argument("--video-model", default=None)
     p_gen.add_argument("--video-duration", type=int, default=None)
     p_gen.add_argument("--video-resolution", default=None)
+    p_gen.add_argument(
+        "--video-ratio", default=None,
+        help="视频宽高比；图生视频恒为 adaptive，文生视频必填且不能为 adaptive",
+    )
+    p_gen.add_argument(
+        "--video-audio", action="store_true",
+        help="让视频带音轨（默认无声）",
+    )
     p_gen.set_defaults(func=cmd_generate)
 
     p_reg = sub.add_parser("register", help="登记外部已生成的产物（归一/转码 + 写报告）")
@@ -271,7 +352,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_reg.add_argument("--src", required=True)
     p_reg.add_argument("--node-id", default="")
     p_reg.add_argument("--no-raw", action="store_true", help="不保留原件到 _media_raw/")
+    p_reg.add_argument("--matte", action="store_true", help="登记前先做本地抠图（立绘透明背景）")
+    p_reg.add_argument(
+        "--matte-backend", default="auto", choices=["auto", "ffmpeg", "external", "none"],
+    )
+    p_reg.add_argument("--key-color", default="auto", help="auto 或 #RRGGBB")
     p_reg.set_defaults(func=cmd_register)
+
+    p_matte = sub.add_parser("matte", help="本地抠图：纯色背景 → 透明背景（零成本）")
+    p_matte.add_argument("--src", required=True)
+    p_matte.add_argument("--dst", default=None, help="默认 <src 同目录>/<stem>_matte.png")
+    p_matte.add_argument("--key-color", default="auto", help="auto 或 #RRGGBB")
+    p_matte.add_argument(
+        "--backend", default="auto", choices=["auto", "ffmpeg", "external", "none"],
+    )
+    p_matte.add_argument("--similarity", type=float, default=matting.DEFAULT_SIMILARITY)
+    p_matte.add_argument("--blend", type=float, default=matting.DEFAULT_BLEND)
+    p_matte.set_defaults(func=cmd_matte)
+
+    p_vtask = sub.add_parser("video-task", help="查询/等待异步视频任务，成功后下载并登记")
+    p_vtask.add_argument("--task-id", required=True, help="MiniMax 返回的 task_id")
+    p_vtask.add_argument(
+        "--media-task-id", default=None,
+        help="assets/media_tasks.json 里的任务 id；给了才会在成功后下载并登记",
+    )
+    p_vtask.add_argument(
+        "--backend", default="minimax",
+        choices=["dryrun", "external", "minimax", "mcode", "openai"],
+    )
+    p_vtask.add_argument("--timeout", type=float, default=1800.0)
+    p_vtask.add_argument("--interval", type=float, default=10.0)
+    p_vtask.add_argument("--no-download", action="store_true", help="只查状态，不下载")
+    p_vtask.set_defaults(func=cmd_video_task)
 
     p_audio = sub.add_parser("placeholder-audio", help="用 ffmpeg 合成占位 BGM（纯本地）")
     p_audio.add_argument("--mood", default="calm")

@@ -105,6 +105,12 @@ def _call_params(kind: str, category: str,
         }
         if kind == "portrait":
             params["postprocess"] = ["remove_background", "normalize"]
+            # 立绘要透明背景：生成时要求纯色（色键）背景，生成后本地抠图
+            params["matting"] = {
+                "solid_background": True,
+                "key_color": "auto",
+                "backend": "auto",
+            }
         else:
             params["postprocess"] = ["normalize"]
         return params

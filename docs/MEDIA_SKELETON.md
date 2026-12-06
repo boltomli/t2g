@@ -170,6 +170,7 @@ L2 负责把语义键换算成 `res://` 路径与调用参数。这样即使 LLM
 |---|---|---|
 | `dryrun` | 可用（默认） | 只打印将要发起的调用与参数，不产生文件、不产生费用 |
 | `external` | 可用 | 委托外部已实现的 `pi_mode.assets` / `pi_mode.audio`；缺失即明确报错 |
+| `minimax` | 框架已落地、**未联调** | MiniMax 开放平台（MiniMax-H3-Image / MiniMax-H3）；需 `MINIMAX_API_KEY` + `--yes`；音乐/抠图/超分不实现。规划见 `docs/MINIMAX_MEDIA_PLAN.md` |
 | `mcode` | **占位** | 需要第三方 API（connector），本期不实现 |
 | `openai` | **占位** | 需要第三方 API（`/images/generations`），本期不实现 |
 
@@ -205,6 +206,28 @@ python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn --with-medi
 python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn --media-layer off
 ```
 
+## 8.1 立绘透明背景链路
+
+H3-Image 等文生图接口不保证透明背景，所以立绘走"纯色背景 + 本地抠图"两段式：
+
+| 阶段 | 位置 | 行为 |
+|---|---|---|
+| 计划 | `pi_mode.media.plan` | portrait 任务带 `params.matting = {solid_background, key_color, backend}` |
+| 生成 | `backends/minimax.py` | prompt 末尾追加纯色（色键）背景约束，并把实际色键写进 `<file>.key.json` |
+| 抠图 | `pi_mode.media.matting` | 采样四角/四边定色键 → `colorkey` → `despill` → alpha 占比校验 |
+| 登记 | `executor.register` | 抠图成功后再做尺寸归一；`media_report.json` 记录 `matting` 段 |
+
+抠图后端可插拔：`external`（委托 `pi_mode.assets.remove_background`）→ `ffmpeg` → `none`。
+背景非纯色或接近中性色时**明确拒绝**（保留不透明原图 + 报告写原因），不硬抠、不静默降级。
+
+```bash
+# 纯本地抠图（零成本）
+python -m pi_mode.media <project> matte --src raw.png --backend ffmpeg --key-color auto
+
+# 登记外部产物时顺带抠图
+python -m pi_mode.media <project> register --task-id portrait_祥子 --src raw.png --matte
+```
+
 ## 9. 配置（`.env`，全部可选）
 
 ```
@@ -215,6 +238,13 @@ MEDIA_MAX_VIDEOS=0
 MEDIA_MAX_MUSIC=0
 MEDIA_BG_SIZE=1280x720          # 背景/CG 归一尺寸（匹配生成项目视口）
 MCODE_TOOLS_BIN=mcode-tools     # 仅 mcode 后端使用（未实现）
+
+# minimax 后端（仅 --backend minimax --yes 时读取）
+MINIMAX_API_KEY=
+MINIMAX_BASE_URL=https://api.minimax.cn
+MINIMAX_IMAGE_MODEL=MiniMax-H3-Image
+MINIMAX_VIDEO_MODEL=MiniMax-H3
+MINIMAX_IMAGE_TIMEOUT=660         # 服务端最长等待 600s，客户端超时需不低于 600
 ```
 
 `_media_raw/<project>/` 保存原件（在 `generated_games/` 下，已被 `.gitignore` 忽略）。
@@ -285,7 +315,7 @@ func _process(_d: float) -> void:
 |---|---|---|
 | **S0** | 契约 + 计划层 + 绑定 + 运行时降级 + 代码兜底 + 测试 + 文档 | 已完成（默认 dry-run） |
 | S1 | 手工放素材验证四级降级（已有实跑记录，见 §10.2） | 已完成 |
-| S2 | 真实后端（mcode / openai）+ 抠图 + 缓存 | 待做（需第三方 API） |
+| S2 | 真实后端（minimax 框架已落地、未联调；mcode / openai 仍占位）+ 抠图 + 缓存 | 进行中（见 `docs/MINIMAX_MEDIA_PLAN.md`） |
 | S3 | 视频转码打磨（首尾交叉淡化 / ping-pong） | 待做 |
 | S4 | 音乐后端 / Twine / Quiz 媒体 | 待做 |
 

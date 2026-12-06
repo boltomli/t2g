@@ -72,6 +72,7 @@ L4 运行时（Godot autoload）
 |---|---|---|
 | `dryrun` | 可用（默认） | 打印将要发起的调用与参数 |
 | `external` | 可用 | 复用外部已实现的 `pi_mode.assets` / `pi_mode.audio` |
+| `minimax` | 框架已落地、**未联调** | MiniMax 开放平台（图像 / 视频）；必须 `--yes`；音乐与抠图不实现 |
 | `mcode` / `openai` | 占位 | 需要第三方 API，未实现；调用会明确失败（退出码 2） |
 
 未实现的后端**不会静默降级**。若你的环境有第三方连接器，先在对话里发起生成，
@@ -80,6 +81,21 @@ L4 运行时（Godot autoload）
 ```bash
 uv run python -m pi_mode.media generated_games/my_vn register \
   --task-id background_咸亨酒店 --src /path/to/downloaded.png
+```
+
+## 立绘透明背景
+
+文生图接口不保证透明背景，立绘走「纯色背景 + 本地抠图」：
+
+- 生成时自动在 prompt 末尾追加纯色（色键）背景约束
+- 生成后本地 ffmpeg 色键抠图；背景非纯色 / 接近中性色时**拒绝抠图**并保留原图
+- 抠图失败不影响素材可用，原因写进 `assets/media_report.json` 的 `matting` / `skipped`
+
+```bash
+# 纯本地抠图（零成本，不调用任何 API）
+uv run python -m pi_mode.media generated_games/my_vn matte --src raw.png --backend ffmpeg
+# 登记外部产物时顺带抠图
+uv run python -m pi_mode.media generated_games/my_vn register --task-id portrait_祥子 --src raw.png --matte
 ```
 
 ## 零素材兜底（代码自带）
