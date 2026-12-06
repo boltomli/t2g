@@ -1,5 +1,26 @@
 # 更新日志
 
+## 2026-12-06 VN 模板排版回填（对话层）
+
+### 变更
+
+`pi_mode/generators/vn_templates.py`（`GAME_SCENE_GD`）回填三处排版修复，重新生成的项目直接受益：
+
+- **对话层排版**（新增 `_style_dialogue_box()`，在 `_ready()` 中调用）
+  - 对话框底板由默认半透明改为 `rgba(6,6,9,0.78)` + 圆角描边；`size_flags_vertical` 改 `SHRINK_END` 收到屏幕底部，上方间隔改为 `EXPAND_FILL` 吃掉剩余空间
+  - 文本左边距 280px 给立绘留位；立绘上移（`offset_top -300` / `offset_bottom -30`），不再压住台词开头
+  - 章节标题加黑色描边（`outline_size 6`），亮背景上也可读
+- **序章背景回退**（`_start_prologue()`）：序章没有 `location` 时回落到第一章地点，序章不再恒为纯色块
+- **回归测试**（`test_vn_generator.py`）：断言模板含排版实现与序章地点回退，并生成项目校验 `_style_dialogue_box()` 引用的每个节点路径在 `game.tscn` 中真实存在（改名会直接失败，不会静默失效）
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `uv run python -m pytest -q` | 130 passed（新增 `test_dialogue_box_layout_template`） |
+| 重新生成 `generated_games/summer_guests_vn` | 10 章 / 30 选择 / 3 结局，QA 通过；大纲、分支、结局、媒体计划全部命中缓存，无额外 LLM 调用 |
+| Godot 实跑探针 | 11 个节点背景全命中、BGM 全在播、走通结局 `normal`、stinger 加载成功、`errors=[]`；31 张截图 |
+
 ## 2026-12-04 Twine 示例按新渲染器重生成 + 三个修复
 
 ### 示例（`docs/`，GitHub Pages）

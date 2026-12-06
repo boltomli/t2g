@@ -208,6 +208,7 @@ func _ready() -> void:
     typewriter_timer.wait_time = SPEEDS[text_speed_index]
     click_continue.visible = true
     _build_ui()
+    _style_dialogue_box()
     _start_prologue()
 
 func _load_data() -> void:
@@ -342,9 +343,9 @@ func _build_ui() -> void:
     portrait_image.anchor_top = 0.5
     portrait_image.anchor_bottom = 0.5
     portrait_image.offset_left = 40
-    portrait_image.offset_top = -220
+    portrait_image.offset_top = -300
     portrait_image.offset_right = 300
-    portrait_image.offset_bottom = 60
+    portrait_image.offset_bottom = -30
     portrait_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     portrait_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     portrait_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -369,6 +370,38 @@ func _build_ui() -> void:
     add_child(auto_timer)
 
     _update_hud()
+
+## 对话框排版：压暗底板 + 收到屏幕底部 + 左侧留出立绘位
+## （默认底板半透明且铺满全屏，亮背景上文字读不清；立绘会压住台词开头）
+func _style_dialogue_box() -> void:
+    var box := get_node_or_null("StoryArea/TextBox")
+    if box == null:
+        return
+    box.size_flags_vertical = Control.SIZE_SHRINK_END
+    box.custom_minimum_size = Vector2(0, 190)
+    # 上方间隔吃掉剩余空间，把对话框压到屏幕底部
+    var spacer := get_node_or_null("StoryArea/Spacer1")
+    if spacer != null:
+        spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color(0.06, 0.06, 0.09, 0.78)
+    sb.set_corner_radius_all(12)
+    sb.border_color = Color(0.85, 0.78, 0.6, 0.35)
+    sb.set_border_width_all(1)
+    sb.content_margin_left = 280
+    sb.content_margin_right = 18
+    sb.content_margin_top = 12
+    sb.content_margin_bottom = 12
+    box.add_theme_stylebox_override("panel", sb)
+    var label := get_node_or_null("StoryArea/TextBox/MarginContainer/VBox/TextLabel")
+    if label != null:
+        label.add_theme_color_override("default_color", Color(0.93, 0.93, 0.96))
+    # 章节标题在亮背景上也要看得清
+    var title := get_node_or_null("StoryArea/ChapterTitle")
+    if title != null:
+        title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+        title.add_theme_constant_override("outline_size", 6)
+
 
 func _make_panel(min_size: Vector2) -> PanelContainer:
     var p := PanelContainer.new()
@@ -411,6 +444,11 @@ func _update_hud() -> void:
 ## ── 游戏流程 ──
 func _start_prologue() -> void:
     var prologue = story_data.get("prologue", {})
+    # 序章通常没有地点：回落到第一章的地点，序章也能用上背景图
+    if str(prologue.get("location", "")) == "":
+        var chapters = story_data.get("chapters", [])
+        if chapters is Array and chapters.size() > 0:
+            prologue["location"] = str(chapters[0].get("location", ""))
     _load_chapter(prologue, "prologue")
     _show_chapter_title_and_start(prologue.get("title", ""))
 

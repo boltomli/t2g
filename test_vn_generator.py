@@ -527,3 +527,63 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+def test_dialogue_box_layout_template():
+    """测试对话层排版修复：模板里有实现，且依赖的节点名与生成的场景一致"""
+    import re
+    import shutil
+    import tempfile
+
+    from pi_mode.generators.vn_templates import GAME_SCENE_GD
+
+    # 1) 模板必须包含排版函数、调用点与序章地点回退
+    assert "func _style_dialogue_box() -> void:" in GAME_SCENE_GD, "模板缺少 _style_dialogue_box()"
+    assert "_style_dialogue_box()" in GAME_SCENE_GD, "_ready() 未调用 _style_dialogue_box()"
+    assert 'prologue["location"]' in GAME_SCENE_GD, "模板缺少序章地点回退逻辑"
+
+    # 2) 取出 _style_dialogue_box 里引用的节点路径
+    start = GAME_SCENE_GD.find("func _style_dialogue_box(")
+    assert start != -1
+    end = GAME_SCENE_GD.find("\nfunc ", start + 1)
+    body = GAME_SCENE_GD[start:end] if end != -1 else GAME_SCENE_GD[start:]
+    paths = re.findall(r'get_node_or_null\("([^"]+)"\)', body)
+    assert paths, "_style_dialogue_box 里没有 get_node_or_null 调用"
+
+    # 3) 生成一个项目，确认这些节点在 game.tscn 里真实存在（改名会在这里暴露）
+    analysis = {
+        "source_file": "test.txt",
+        "analysis": {
+            "world": {"name": "测试世界", "era": "现代", "location": "城市", "rules": "规则", "description": "描述"},
+            "characters": [{"name": "主角", "role": "学生", "traits": ["聪明"], "background": "背景", "goal": "目标"}],
+            "relationships": [],
+            "events": [{"order": 1, "title": "事件1", "description": "描述", "characters": ["主角"], "consequences": "后果", "location": "城市"}],
+            "conflicts": [], "themes": ["主题"], "atmosphere": "氛围"
+        },
+        "recommended_types": [{"type": "visual_novel", "features": ["分支剧情"]}]
+    }
+    tmp = Path(tempfile.mkdtemp(prefix="vn_layout_"))
+    try:
+        analysis_file = tmp / "analysis.json"
+        analysis_file.write_text(json.dumps(analysis, ensure_ascii=False), encoding="utf-8")
+        from pi_mode.generators.visual_novel import VisualNovelGenerator
+        gen = VisualNovelGenerator(str(tmp / "out"))
+        project_dir = Path(gen.generate(str(analysis_file), "layout_vn", use_llm=False))
+        scene = (project_dir / "scenes" / "game.tscn").read_text(encoding="utf-8")
+
+        nodes = {}
+        for m in re.finditer(r'\[node name="([^"]+)"(?: type="[^"]*")?(?: parent="([^"]*)")?\]', scene):
+            nodes[m.group(1)] = m.group(2) or ""
+
+        # .tscn 里 parent 记的就是完整父路径，直接拼出每个节点的绝对路径
+        available = set()
+        for m in re.finditer(r'\[node name="([^"]+)"(?: type="[^"]*")?(?: parent="([^"]*)")?\]', scene):
+            name = m.group(1)
+            parent = m.group(2) or ""
+            if parent == ".":
+                parent = ""
+            available.add((parent + "/" + name).lstrip("/"))
+        for path in paths:
+            assert path in available, f"game.tscn 里找不到路径 {path}（现有：{sorted(available)}）"
+        print(f"  [OK] _style_dialogue_box 依赖的 {len(paths)} 个节点路径均存在于 game.tscn")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
