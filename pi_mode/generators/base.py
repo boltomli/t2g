@@ -9,6 +9,7 @@
 
 import hashlib
 import json
+import os
 import time
 import uuid
 from pathlib import Path
@@ -24,12 +25,70 @@ from pi_mode.shared import (
 )
 
 
-class CacheManager:
-    """缓存管理器（共享）"""
+def cache_backup_dir(subdir: str) -> Path:
+    """缓存镜像目录
 
-    def __init__(self, cache_dir: Path):
-        self.cache_dir = cache_dir
+    默认放在 `generated_games/_cache_backup/<subdir>/`——刻意不放在 `.cache/` 旁边，
+    避免外部清理工具按同一规则把镜像和主目录一起扫掉。
+    可用环境变量 `T2G_CACHE_BACKUP_DIR` 覆盖根目录。
+    """
+    override = os.getenv("T2G_CACHE_BACKUP_DIR", "").strip()
+    root = Path(override) if override else (PROJECT_ROOT / "generated_games" / "_cache_backup")
+    return root / subdir
+
+
+class CacheManager:
+    """缓存管理器（共享）
+
+    主目录（`.cache/<subdir>`）整目录被外部清理工具扫掉后，只能重新调 LLM，
+    一次 VN 生成就是十几分钟的代价。所以在 `generated_games/_cache_backup/<subdir>/`
+    额外留一份镜像：
+
+    * 读：主目录未命中时回落镜像，命中后回填主目录（自愈，不重新调 LLM）；
+    * 写：主目录与镜像同时落盘；
+    * 清：两边一起清，--clear-cache 的语义不变。
+    """
+
+    def __init__(self, cache_dir: Path, backup_dir: Optional[Path] = None):
+        self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.backup_dir: Optional[Path] = Path(backup_dir) if backup_dir else None
+        if self.backup_dir is not None:
+            self.backup_dir.mkdir(parents=True, exist_ok=True)
+
+    def _backup_path(self, cache_key: str) -> Optional[Path]:
+        if self.backup_dir is None:
+            return None
+        return self.backup_dir / f"{cache_key}.json"
+
+    def _read(self, path: Optional[Path]) -> Optional[Dict]:
+        if path is None or not path.exists():
+            return None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                cached = json.load(f)
+            return cached.get("result")
+        except Exception as e:
+            print(f"    [缓存] 读取失败: {e}")
+            return None
+
+    def _write(self, path: Optional[Path], result: Dict, preview: str = "") -> bool:
+        if path is None:
+            return False
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            cache_data = {
+                "cache_key": path.stem,
+                "preview": preview[:100] if preview else "",
+                "timestamp": time.time(),
+                "result": result
+            }
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(cache_data, f, ensure_ascii=False, indent=2)
+            return True
+        except Exception as e:
+            print(f"    [缓存] 保存失败: {e}")
+            return False
 
     def get_cache_key(self, data: Any, prefix: str = "") -> str:
         """生成缓存键（基于数据的 MD5 哈希）"""
@@ -45,48 +104,51 @@ class CacheManager:
         return self.cache_dir / f"{cache_key}.json"
 
     def load_from_cache(self, cache_key: str) -> Optional[Dict]:
-        """从缓存加载结果"""
-        cache_path = self.get_cache_path(cache_key)
-        if cache_path.exists():
-            try:
-                with open(cache_path, 'r', encoding='utf-8') as f:
-                    cached = json.load(f)
-                print(f"    [缓存] 命中: {cache_key[:12]}...")
-                return cached.get("result")
-            except Exception as e:
-                print(f"    [缓存] 读取失败: {e}")
-        return None
+        """从缓存加载结果；主目录缺失时自动从镜像回填（不重新调 LLM）"""
+        cached = self._read(self.get_cache_path(cache_key))
+        if cached is None and self.backup_dir is not None:
+            cached = self._read(self._backup_path(cache_key))
+            if cached is not None:
+                self._write(self.get_cache_path(cache_key), cached)
+                print(f"    [缓存] 镜像命中，已回填主目录: {cache_key[:12]}...")
+        if cached is not None:
+            print(f"    [缓存] 命中: {cache_key[:12]}...")
+        return cached
 
     def save_to_cache(self, cache_key: str, result: Dict, preview: str = "") -> None:
-        """保存结果到缓存"""
-        try:
-            cache_path = self.get_cache_path(cache_key)
-            cache_data = {
-                "cache_key": cache_key,
-                "preview": preview[:100] if preview else "",
-                "timestamp": time.time(),
-                "result": result
-            }
-            with open(cache_path, 'w', encoding='utf-8') as f:
-                json.dump(cache_data, f, ensure_ascii=False, indent=2)
+        """保存结果到缓存（主目录 + 镜像双写）"""
+        ok = self._write(self.get_cache_path(cache_key), result, preview)
+        self._write(self._backup_path(cache_key), result, preview)
+        if ok:
             print(f"    [缓存] 已保存: {cache_key[:12]}...")
-        except Exception as e:
-            print(f"    [缓存] 保存失败: {e}")
 
     def clear_cache(self) -> int:
-        """清除所有缓存"""
+        """清除所有缓存（主目录与镜像一起清）"""
         count = 0
-        if self.cache_dir.exists():
-            for item in self.cache_dir.iterdir():
+        for directory in (self.cache_dir, self.backup_dir):
+            if directory is None or not directory.exists():
+                continue
+            for item in directory.iterdir():
                 if item.suffix == '.json':
                     item.unlink()
                     count += 1
         return count
 
     def get_cache_info(self) -> Dict:
-        """获取缓存信息"""
+        """获取缓存信息（含镜像目录）"""
+        backup_count = 0
+        if self.backup_dir is not None and self.backup_dir.exists():
+            backup_count = len(list(self.backup_dir.glob("*.json")))
+
         if not self.cache_dir.exists():
-            return {"count": 0, "size": 0, "size_human": "0 KB", "dir": str(self.cache_dir)}
+            return {
+                "count": 0,
+                "size": 0,
+                "size_human": "0 KB",
+                "dir": str(self.cache_dir),
+                "backup_count": backup_count,
+                "backup_dir": str(self.backup_dir) if self.backup_dir else ""
+            }
 
         count = 0
         total_size = 0
@@ -98,7 +160,9 @@ class CacheManager:
             "count": count,
             "size": total_size,
             "size_human": f"{total_size / 1024:.1f} KB",
-            "dir": str(self.cache_dir)
+            "dir": str(self.cache_dir),
+            "backup_count": backup_count,
+            "backup_dir": str(self.backup_dir) if self.backup_dir else ""
         }
 
 
@@ -125,9 +189,9 @@ class BaseGenerator:
         self.llm: Optional[LLMClient] = None
         self.prompts_dir = PROJECT_ROOT / "prompts"
 
-        # 初始化缓存
+        # 初始化缓存（主目录 + generated_games/_cache_backup 镜像，防止整目录被清）
         cache_dir = PROJECT_ROOT / ".cache" / self.CACHE_SUBDIR
-        self.cache = CacheManager(cache_dir)
+        self.cache = CacheManager(cache_dir, backup_dir=cache_backup_dir(self.CACHE_SUBDIR))
 
     # ── 提示词 ──────────────────────────────────────────────────
 

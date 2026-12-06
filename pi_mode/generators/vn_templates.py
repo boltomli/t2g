@@ -494,10 +494,8 @@ func _apply_background(chapter: Dictionary) -> void:
     # 有背景素材就用素材，否则退回地点色块
     var texture: Texture2D = null
     var image_path := "res://images/bg_%s.png" % _safe_id(location)
-    if location != "" and ResourceLoader.exists(image_path):
-        var res = load(image_path)
-        if res is Texture2D:
-            texture = res
+    if location != "":
+        texture = _load_texture(image_path)
     background_art.texture = texture
     background_art.visible = texture != null
 
@@ -505,6 +503,23 @@ func _apply_background(chapter: Dictionary) -> void:
         background_tween.kill()
     background_tween = create_tween()
     background_tween.tween_property(background, "color", target, 0.6)
+
+## 素材加载双路径：优先用导入后的资源；没跑 --import 时 load() 找不到 loader，
+## 直接读原始 PNG 兜底，保证未导入也能显示（导出 exe 前仍必须先 --import）
+func _load_texture(path: String) -> Texture2D:
+    if path == "":
+        return null
+    if ResourceLoader.exists(path):
+        var res = load(path)
+        if res is Texture2D:
+            return res
+    # 没跑 --import 时没有导入产物，直接读原始 PNG
+    # 注意：Image.load_from_file 不认 res://，必须先转成绝对路径
+    var abs_path := ProjectSettings.globalize_path(path)
+    var img := Image.load_from_file(abs_path)
+    if img == null:
+        return null
+    return ImageTexture.create_from_image(img)
 
 func _safe_id(name: String) -> String:
     # 只替换路径不安全字符；中文必须保留（否则所有地点都会退化成 default）
@@ -537,11 +552,9 @@ func _update_portrait(speaker: String) -> void:
     # 有立绘素材就贴图，没有就用角色色块剪影占位
     var texture: Texture2D = null
     for candidate in ["res://images/portrait_%s.png" % sid, "res://images/portrait_%s_neutral.png" % sid]:
-        if ResourceLoader.exists(candidate):
-            var res = load(candidate)
-            if res is Texture2D:
-                texture = res
-                break
+        texture = _load_texture(candidate)
+        if texture != null:
+            break
     if portrait_image != null:
         portrait_image.texture = texture
         portrait_image.visible = texture != null

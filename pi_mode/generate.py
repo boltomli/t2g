@@ -681,6 +681,8 @@ def main():
                 info = gen.cache.get_cache_info()
                 print(f"  {name}: {info['count']}个文件, {info['size_human']}")
                 print(f"    目录: {info['dir']}")
+                if info.get("backup_dir"):
+                    print(f"    镜像: {info.get('backup_count', 0)}个文件, {info['backup_dir']}")
         
         if args.clear_cache:
             total = 0

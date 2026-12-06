@@ -441,7 +441,15 @@ def test_cache_system():
     try:
         from pi_mode.generators.visual_novel import VisualNovelGenerator
         
+        import tempfile
+        from pi_mode.generators.base import CacheManager
+
+        # 测试绝不能碰真实缓存目录：clear_cache() 会把线上 LLM 缓存清掉，
+        # 下次生成就得重新调 LLM（一次十几分钟）。这里换成临时目录。
         gen = VisualNovelGenerator("test_output")
+        _tmpdir = tempfile.TemporaryDirectory(prefix="t2g_cache_test_")
+        gen.cache = CacheManager(Path(_tmpdir.name) / "main",
+                                 backup_dir=Path(_tmpdir.name) / "backup")
         
         # 测试缓存键生成
         data1 = {"event": "事件1"}

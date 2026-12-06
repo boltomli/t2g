@@ -2027,10 +2027,23 @@ func _load_stream(res_path: String) -> AudioStream:
         var s = load(res_path)
         if s is AudioStream:
             return s
-    if FileAccess.file_exists(res_path) and ClassDB.class_has_method("AudioStreamWAV", "load_from_file"):
-        var w = AudioStreamWAV.load_from_file(res_path)
-        if w != null:
-            return w
+    # 没跑 --import 时没有导入产物，按原始文件解流兜底
+    # （导出 exe 时导入产物一定在包里，走的是上面的正常路径，这条兜底用不到）
+    if FileAccess.file_exists(res_path):
+        # 这些静态加载器同样不认 res://，必须先转绝对路径
+        var abs_path := ProjectSettings.globalize_path(res_path)
+        if res_path.ends_with(".ogg") and ClassDB.class_has_method("AudioStreamOggVorbis", "load_from_file"):
+            var o: AudioStream = AudioStreamOggVorbis.load_from_file(abs_path)
+            if o != null:
+                return o
+        if res_path.ends_with(".mp3") and ClassDB.class_has_method("AudioStreamMP3", "load_from_file"):
+            var m: AudioStream = AudioStreamMP3.load_from_file(abs_path)
+            if m != null:
+                return m
+        if ClassDB.class_has_method("AudioStreamWAV", "load_from_file"):
+            var w: AudioStream = AudioStreamWAV.load_from_file(abs_path)
+            if w != null:
+                return w
     return null
 
 func _cue_stream(entry) -> AudioStream:

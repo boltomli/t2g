@@ -1,5 +1,46 @@
 # 更新日志
 
+## 2026-12-06 缓存自愈 · 素材运行时兜底 · 导出模板
+
+### 问题：本地 LLM 缓存被仓库自己的测试清空
+
+`test_vn_generator.py::test_cache_system` 直接拿真实的 `.cache/vn` 做 `save_to_cache()` 与
+`clear_cache()`：跑一次 `pytest` 就把整轮线上缓存清空，下一次生成只能重新调 LLM
+（一次 VN 生成 20+ 次调用、十几分钟）。这次就是这样丢掉了一整轮缓存——
+`.cache/vn` 目录本身还在、里面的 json 全部消失，正是 `CacheManager.clear_cache()` 的行为特征。
+
+### 变更
+
+- **缓存镜像与自愈**（`pi_mode/generators/base.py`）
+  - `CacheManager` 新增 `backup_dir`：写缓存时主目录与 `generated_games/_cache_backup/<subdir>/` 双写
+  - 主目录被清空时，`load_from_cache()` 自动回落镜像并把结果回填主目录，不再重新调 LLM
+  - `clear_cache()` 主目录与镜像一起清，`--clear-cache` 语义不变
+  - `cache_backup_dir()` 支持环境变量 `T2G_CACHE_BACKUP_DIR` 覆盖；镜像刻意不放在 `.cache/` 旁边，
+    避免同一次外部清理把两边一起扫掉
+  - `get_cache_info()` 增加 `backup_count` / `backup_dir` 字段
+- **测试隔离**（`test_vn_generator.py`）：`test_cache_system` 改用 `tempfile.TemporaryDirectory()`，
+  不再触碰真实缓存目录——这是这次缓存丢失的直接原因
+- **素材运行时兜底**（`pi_mode/generators/vn_templates.py`、`pi_mode/generators/visual_novel.py`）
+  - 图片：新增 `_load_texture()` 双路径——优先用导入后的资源，没跑 `--import` 时直接
+    `Image.load_from_file()` 解 PNG，背景与立绘都走这条路径
+  - 音频：`_load_stream()` 增加 `AudioStreamOggVorbis.load_from_file()` /
+    `AudioStreamMP3.load_from_file()` 兜底
+  - 两条兜底都必须先 `ProjectSettings.globalize_path()`：`Image.load_from_file()` 与
+    `AudioStreamOggVorbis.load_from_file()` 都不认 `res://`，直接喂 `res://` 会加载失败
+- **回归测试**（新增 `test_cache_mirror.py`）：镜像回填、`clear_cache` 两边清、模板兜底实现断言
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `uv run python -m pytest -q` | 134 passed（新增 `test_cache_mirror.py` 4 项；测试不再清真实缓存） |
+| 缓存自愈 | 主目录 json 被删后 `load_from_cache()` 从镜像回填成功，不触发 LLM 调用 |
+| 重生成 `generated_games/summer_guests_vn` | 10 章 / 30 选择 / 3 结局；QA 试玩 200 次命中 3 个（normal 146 / good 34 / bad 20） |
+| 素材按规范尺寸入库 | 7 张背景 1920×1080 + 8 张立绘 512×1024（alpha 保留）+ 7 条 ogg |
+| Godot 实跑探针 | 11 个节点背景全命中、BGM 三段交叉淡化在播、走通 bad 结局且 stinger 加载成功、`errors=[]`、32 张截图 |
+| 导出 exe | `build/summer_guests_vn.exe` + `.pck`；无头与窗口两种启动方式退出码均为 0；导出日志确认截图未进包 |
+| 未导入状态实测 | 移走 `.godot` 导入缓存后跑探针：11/11 背景与 BGM 仍全部加载（背景 1920×1080）、`errors=[]`、结局照常走到 |
+
 ## 2026-12-06 VN 模板排版回填（对话层）
 
 ### 变更
