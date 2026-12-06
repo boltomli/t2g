@@ -8,8 +8,11 @@
     query_video      查询任务状态
     fetch_video      成功后下载成片
 
-音乐、抠图、超分、图片问答本期**不实现**：给定文档只覆盖图像与视频，
-H3-Image 也明确「暂不支持透明背景」。这些能力继续走 external 后端或 ffmpeg。
+音乐**不走 MiniMax**（其文档只覆盖图像与视频）：仓库已有本地 mrt-toolkit 链路
+（pi_mode/audio.py → audio/plan.json → python -m mrtlib.batch），执行层会自动把
+音乐任务路由过去并给出生产命令，见 pi_mode/media/music.py。
+
+抠图走 pi_mode.media.matting（本地 ffmpeg 色键）；超分与图片问答仍未实现。
 
 安全：不做自动重试（图片接口不幂等，重试会重复生成并计费）。
 """
@@ -23,9 +26,10 @@ from typing import Any, Dict, List, Optional
 
 from pi_mode.media.backends.base import BackendNotAvailable
 
-MUSIC_NOT_IMPLEMENTED = (
-    "minimax 后端本期不实现音乐生成（给定文档只覆盖图像与视频）；"
-    "请用 --backend external 复用 pi_mode.audio，或用 placeholder-audio 合成占位"
+MUSIC_NOT_SUPPORTED = (
+    "音乐不走 MiniMax：仓库已有本地 mrt-toolkit 链路（pi_mode/audio.py → audio/plan.json → "
+    "python -m mrtlib.batch）；执行层会自动路由音乐任务并给出生产命令，"
+    "也可用 placeholder-audio 合成占位 BGM"
 )
 IMAGE_POST_NOT_IMPLEMENTED = (
     "MiniMax-H3-Image 不支持透明背景/局部编辑，抠图与超分请走 --backend external"
@@ -265,7 +269,8 @@ class MiniMaxBackend:
 
     # ── 音乐 ──────────────────────────────────────────────────
     def generate_music(self, prompt: str, *, instrumental: bool = True) -> Path:
-        raise BackendNotAvailable(MUSIC_NOT_IMPLEMENTED)
+        """音乐不经 MiniMax：执行层在到达这里之前就已路由到本地 mrt-toolkit"""
+        raise BackendNotAvailable(MUSIC_NOT_SUPPORTED)
 
 
-__all__ = ["MiniMaxBackend", "MUSIC_NOT_IMPLEMENTED"]
+__all__ = ["MiniMaxBackend", "MUSIC_NOT_SUPPORTED"]

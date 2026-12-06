@@ -72,7 +72,7 @@ L4 运行时（Godot autoload）
 |---|---|---|
 | `dryrun` | 可用（默认） | 打印将要发起的调用与参数 |
 | `external` | 可用 | 复用外部已实现的 `pi_mode.assets` / `pi_mode.audio` |
-| `minimax` | 框架已落地、**未联调** | MiniMax 开放平台（图像 / 视频）；必须 `--yes`；音乐与抠图不实现 |
+| `minimax` | 框架已落地、**未联调** | MiniMax 开放平台（图像 / 视频）；必须 `--yes`；音乐不走它（见下节），抠图走本地 ffmpeg |
 | `mcode` / `openai` | 占位 | 需要第三方 API，未实现；调用会明确失败（退出码 2） |
 
 未实现的后端**不会静默降级**。若你的环境有第三方连接器，先在对话里发起生成，
@@ -97,6 +97,19 @@ uv run python -m pi_mode.media generated_games/my_vn matte --src raw.png --backe
 # 登记外部产物时顺带抠图
 uv run python -m pi_mode.media generated_games/my_vn register --task-id portrait_祥子 --src raw.png --matte
 ```
+
+## 音乐（BGM / stinger）：本地 mrt-toolkit，不走生成后端
+
+音乐**永不交给任何生成后端**（MiniMax 文档只覆盖图像与视频）。仓库已有本地链路：
+
+1. `pi_mode/audio.py` → `<project>/audio/plan.json`（mrt2_small 批量计划）+ `<project>/data/audio.json`（运行时 cues）
+2. 在 **mrt-toolkit 仓库**里跑 `python -m mrtlib.batch "<plan.json>"`（`--dry-run` / `--limit 2` / 正式跑，可续跑）
+3. 后处理：试听剔除 → 响度归一 → bed 裁 loop 点（2–4s 交叉淡化）→ 编码 OGG
+4. 按 cues 里的 stem 命名放进 `res://audio/`（运行时只读这个目录；bed 带 `_<phase>_<时长>s` 后缀，媒体任务的 `target` 文件名对不上）
+
+`generate` 遇到音乐任务**不会构造后端**（所以不需要 API Key / `--yes`），只把生产命令与运行时落点写进
+`assets/media_report.json` 的 `skipped[].music`；`status` 会显示音乐路由与落点。
+没有音频文件时运行时静音降级，游戏照常可玩；需要占位时用 `placeholder-audio`。
 
 ## 零素材兜底（代码自带）
 

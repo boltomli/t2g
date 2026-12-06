@@ -105,6 +105,8 @@ class ExternalBackend:
         return result if isinstance(result, dict) else {"status": str(result)}
 
     # ── 音乐 ──
+    # 注意：executor.run() 会先把音乐任务路由到本地 mrt-toolkit（pi_mode.media.music），
+    # 正常流程不会走到这里；保留仅为直接调用后端时的显式报错。
     def generate_music(self, prompt: str, *, instrumental: bool = True) -> Path:
         fn = self._require(self._audio, MUSIC_ENTRYPOINTS, "音乐生成")
         return Path(fn(prompt, instrumental=instrumental))

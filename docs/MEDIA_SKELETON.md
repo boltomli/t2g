@@ -17,7 +17,7 @@
 
 **没做**
 
-- 真实生图 / 生视频 / 生音乐调用（`MEDIA_BACKEND=dryrun`）
+- 真实生图 / 生视频调用（`MEDIA_BACKEND=dryrun`）；音乐不走生成后端，见 §8.2
 - Twine / Quiz 的媒体支持
 - 剧情生成逻辑的任何改动（outline / branch planning / dialogue / endings 原样）
 
@@ -170,7 +170,7 @@ L2 负责把语义键换算成 `res://` 路径与调用参数。这样即使 LLM
 |---|---|---|
 | `dryrun` | 可用（默认） | 只打印将要发起的调用与参数，不产生文件、不产生费用 |
 | `external` | 可用 | 委托外部已实现的 `pi_mode.assets` / `pi_mode.audio`；缺失即明确报错 |
-| `minimax` | 框架已落地、**未联调** | MiniMax 开放平台（MiniMax-H3-Image / MiniMax-H3）；需 `MINIMAX_API_KEY` + `--yes`；音乐/抠图/超分不实现。规划见 `docs/MINIMAX_MEDIA_PLAN.md` |
+| `minimax` | 框架已落地、**未联调** | MiniMax 开放平台（MiniMax-H3-Image / MiniMax-H3）；需 `MINIMAX_API_KEY` + `--yes`；音乐不走它（本地 mrt-toolkit，见 §8.2）；抠图走本地 ffmpeg；超分不实现。规划见 `docs/MINIMAX_MEDIA_PLAN.md` |
 | `mcode` | **占位** | 需要第三方 API（connector），本期不实现 |
 | `openai` | **占位** | 需要第三方 API（`/images/generations`），本期不实现 |
 
@@ -227,6 +227,25 @@ python -m pi_mode.media <project> matte --src raw.png --backend ffmpeg --key-col
 # 登记外部产物时顺带抠图
 python -m pi_mode.media <project> register --task-id portrait_祥子 --src raw.png --matte
 ```
+
+## 8.2 音乐路由（本地 mrt-toolkit）
+
+音乐**永不交给任何生成后端**（尤其不走 MiniMax：其文档只覆盖图像与视频），复用仓库已有链路：
+
+| 阶段 | 位置 | 行为 |
+|---|---|---|
+| 计划 | `pi_mode/audio.py` | 产出 `<project>/audio/plan.json`（mrt2_small 批量计划）与 `<project>/audio/cues.json` |
+| 运行时映射 | VN 生成器 | 把 cues 复制成 `<project>/data/audio.json`（章节 → bed，结局 → stinger） |
+| 路由 | `pi_mode/media/music.py` | 找 plan / cues，把任务 stem 匹配到 plan 条目与运行时 stem，给生产命令与后处理步骤 |
+| 执行 | `pi_mode/media/executor.py` | 音乐任务在**构造后端之前**就被路由掉：写 `media_report.json` 的 `skipped[].music`；纯音乐任务不需要 API Key / `--yes` |
+| 生产 | mrt-toolkit 仓库 | `python -m mrtlib.batch "<plan.json>"`（`--dry-run` / `--limit 2` / 正式跑，可续跑） |
+| 落点 | Godot 运行时 | `res://audio/<cues 里的 stem>`（`audio_manager.gd` 只读这个目录；bed 带 `_<phase>_<时长>s` 后缀，与媒体任务的 `target` 文件名不同） |
+
+本仓库**不调用 mrtlib**（未安装），只做路由与提示；`backends/minimax.py` 的 `generate_music` 仍抛
+`BackendNotAvailable`，消息指向本地 mrt-toolkit，仅作显式报错。
+
+后处理：试听剔除 → 响度归一（< 1dB）→ bed 裁 loop 点（2–4s 交叉淡化）→ 编码 OGG → 按 stem 放进 `res://audio/`。
+没有音频文件时运行时静音降级，游戏照常可玩；占位可用 `placeholder-audio`。
 
 ## 9. 配置（`.env`，全部可选）
 
@@ -317,7 +336,7 @@ func _process(_d: float) -> void:
 | S1 | 手工放素材验证四级降级（已有实跑记录，见 §10.2） | 已完成 |
 | S2 | 真实后端（minimax 框架已落地、未联调；mcode / openai 仍占位）+ 抠图 + 缓存 | 进行中（见 `docs/MINIMAX_MEDIA_PLAN.md`） |
 | S3 | 视频转码打磨（首尾交叉淡化 / ping-pong） | 待做 |
-| S4 | 音乐后端 / Twine / Quiz 媒体 | 待做 |
+| S4 | Twine / Quiz 媒体（音乐已定为本地 mrt-toolkit，不再做音乐后端，见 §8.2） | 待做 |
 
 回滚方式（任一层都不影响游戏可玩）：
 

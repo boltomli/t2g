@@ -10,8 +10,10 @@
     python -m pi_mode.media <project> video-task --task-id <minimax_task_id> [--media-task-id <id>]
     python -m pi_mode.media <project> placeholder-audio [--mood calm] [--seconds 30]
 
-plan / status / dryrun / register / placeholder-audio 全部为纯本地操作，零生成成本。
+plan / status / dryrun / register / matte / placeholder-audio 全部为纯本地操作，零生成成本。
 `--backend minimax` 会发起真实生成并计费，必须同时给 `--yes`。
+音乐任务**永不交给生成后端**：复用 pi_mode.audio 的 audio/plan.json + data/audio.json，
+报告与本 CLI 会给出 `python -m mrtlib.batch` 生产命令。
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from pi_mode.media import compat, executor, fallback, matting
+from pi_mode.media import compat, executor, fallback, matting, music
 from pi_mode.media.backends.base import BackendNotAvailable, BackendNotConfirmed
 from pi_mode.media.bind import build_bind
 from pi_mode.media.contracts import MediaPlan
@@ -126,6 +128,16 @@ def cmd_status(args) -> int:
           f"已登记 {len(report.get('registered', []))} / "
           f"跳过 {len(report.get('skipped', []))} / 失败 {len(report.get('failed', []))}")
 
+    plan_file = music.find_plan(project)
+    cues_file = music.find_cues(project)
+    print("  音乐: 本地 mrt-toolkit（不经生成后端）"
+          f" plan={'有' if plan_file else '无'} cues={'有' if cues_file else '无'}")
+    if plan_file:
+        print(f'    生产: python -m mrtlib.batch "{plan_file}"')
+    else:
+        print(f"    先跑: python -m pi_mode.audio {project} 生成 mrt 批量计划")
+    print(f"    落点: {music.RUNTIME_DIR}/<stem>（运行时读 data/audio.json）")
+
     flags = [k for k, v in caps.to_dict().items() if isinstance(v, bool) and v]
     print(f"  外部能力: {', '.join(sorted(flags)) or '无'}")
     for note in caps.notes:
@@ -187,7 +199,40 @@ def cmd_generate(args) -> int:
 
     print(f"[OK] 完成（后端 {args.backend}）：跳过 {len(report['skipped'])} / 失败 {len(report['failed'])}")
     print(f"  报告: {executor.report_path(project)}")
+    _print_music_hints(report)
     return 0
+
+
+def _print_music_hints(report: Dict[str, Any]) -> None:
+    """音乐任务不走生成后端：打印本地 mrt-toolkit 的生产命令与运行时落点"""
+    hints = music.music_hints_in_report(report)
+    if not hints:
+        return
+    print("音乐走本地 mrt-toolkit（不调用生成后端）：")
+    commands: list = []
+    for h in hints:
+        print(f"  - {h.get('stem') or '(无 stem)'}（mood={h.get('mood') or '-'}）")
+        if h.get("plan_exists"):
+            print(f"    计划: {h['plan']}")
+            for item in h.get("items", []):
+                print(f"      · {item['name']}  {item.get('duration_s')}s")
+        else:
+            print(f"    {h.get('reason', '')}")
+        for entry in h.get("runtime_entries", []):
+            print(f"    落点: {entry['path']}（{entry['kind']} key={entry['key']}）")
+        if h.get("chapters"):
+            print(f"    章节: {', '.join(h['chapters'])}")
+        if h.get("target_exists"):
+            print(f"    注意: 任务 target 已存在（{h['target']}），但运行时按 cues 的 stem 在 {h.get('runtime_dir')}/ 查找，文件名可能对不上")
+        print(f"    运行时: {h.get('runtime', '')}")
+        for cmd in h.get("commands", []):
+            if cmd not in commands:
+                commands.append(cmd)
+    if commands:
+        print("  在 mrt-toolkit 仓库里跑（可续跑）：")
+        for cmd in commands:
+            print(f"    $ {cmd}")
+    print("  后处理: " + " → ".join(music.POSTPROCESS_STEPS))
 
 
 def cmd_register(args) -> int:

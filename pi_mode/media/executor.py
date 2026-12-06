@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from pi_mode.media import music
 from pi_mode.media.backends.base import (
     BackendNotAvailable,
     BackendNotConfirmed,
@@ -237,24 +238,46 @@ def run(
 ) -> Dict[str, Any]:
     """按依赖顺序"执行"任务表。
 
+    - 音乐：**不走任何生成后端**，复用 pi_mode.audio 的 plan/cues，只在报告里给
+      mrtlib.batch 生产命令与运行时落点（见 pi_mode.media.music）；
+      纯音乐任务不会构造后端，也不会因缺 API Key / 缺 --yes 而失败
     - dryrun：只打印调用与参数，状态记为 dryrun
     - 真实后端：必须 `confirm=True`（CLI 的 `--yes`）才允许发起；
       图片「生成 → 下载 → register」；视频「提交任务 → 记入 submitted」，不等待
     - 单项能力缺失记入 failed（附原因），不静默降级；后端整体不可用仍抛 BackendNotAvailable
     """
     project_path = Path(project_path)
-    backend = get_backend(backend_name, project_path=project_path)
     report = load_report(project_path)
-    dryrun = getattr(backend, "name", "") == "dryrun"
+    tasks = tasks_doc.get("tasks", [])
 
-    if not dryrun and not confirm:
-        raise BackendNotConfirmed(
-            f"后端 {backend_name} 会发起真实生成并计费，必须显式确认（CLI: --yes）"
-        )
+    # 只有非音乐任务才需要生成后端：音乐走本地 mrt-toolkit，不应因缺 API Key 而失败
+    needs_backend = any(
+        t.get("category") != "music"
+        and (only_category is None or t.get("category") == only_category)
+        for t in tasks
+    )
+    backend = None
+    dryrun = True
+    if needs_backend:
+        backend = get_backend(backend_name, project_path=project_path)
+        dryrun = getattr(backend, "name", "") == "dryrun"
+        if not dryrun and not confirm:
+            raise BackendNotConfirmed(
+                f"后端 {backend_name} 会发起真实生成并计费，必须显式确认（CLI: --yes）"
+            )
 
-    for task in tasks_doc.get("tasks", []):
+    for task in tasks:
         if only_category and task.get("category") != only_category:
             report["skipped"].append({"id": task.get("id"), "reason": f"only={only_category}"})
+            continue
+
+        # 音乐：永不交给生成后端，也不看缓存（缓存只对后端生成有意义）。
+        # 无论目标文件是否已存在，都把"本地 mrt-toolkit 生产"提示写进报告。
+        if task.get("category") == "music":
+            hint = music.music_hint(project_path, task)
+            report["skipped"].append(
+                {"id": task.get("id"), "reason": hint["reason"], "music": hint}
+            )
             continue
 
         target = str(task.get("target", ""))
@@ -331,7 +354,10 @@ def _dryrun_call(backend, task: Dict[str, Any], params: Dict[str, Any], project_
             resolution=params.get("resolution"),
         )
     else:
-        backend.generate_music(prompt, instrumental=params.get("instrumental", True))
+        # 音乐任务在 run() 里已被路由到本地 mrt-toolkit，到不了这里
+        raise BackendNotAvailable(
+            f"{category} 生成：音乐走本地 mrt-toolkit（见 pi_mode.media.music），后端不参与"
+        )
 
 
 # ── 真实生成（后端能力 + 本地归一/登记）──────────────────────
@@ -474,7 +500,10 @@ def _generate(
         )
         return
 
-    raise BackendNotAvailable(f"{category} 生成")
+    # 音乐已在 run() 里路由到本地 mrt-toolkit；这里只兜住未知类别
+    raise BackendNotAvailable(
+        f"{category} 生成：音乐走本地 mrt-toolkit（见 pi_mode.media.music），后端不参与"
+    )
 
 
 def poll_video_task(

@@ -20,7 +20,9 @@ MiniMax-H3（文生视频 / 首尾帧 / 多模态参考 / H3-Context-IR / 2K 再
 
 **不做（本期）**：
 
-- 音乐 / 音频：给定文档只覆盖图像与视频，`generate_music` 保持 `BackendNotAvailable`
+- 音乐 / 音频：给定文档只覆盖图像与视频；音乐**永久走本地 mrt-toolkit**
+  （`pi_mode/audio.py` → `audio/plan.json` → `python -m mrtlib.batch`），执行层在构造后端之前就把音乐任务
+  路由过去（见 §4 / §8）；`generate_music` 保留 `BackendNotAvailable` 仅作显式报错
 - 抠图 / 超分 / 图片问答：H3-Image 明确「暂不支持透明背景」，仍走外部实现或 ffmpeg
 - 任何真实调用与验收（用户要求暂不测试）
 - 改动 L1 提示词、运行时 `t2g_media_layer.gd`、既有 dryrun / external 后端行为
@@ -63,6 +65,7 @@ pi_mode/media/providers/minimax/
 ├── images.py       文生图 / 图片编辑 / Prompt 增强 / 流式事件 / 落盘
 └── videos.py       创建 / 查询 / 列表 / 取消删除 / Context-IR / 再生成 / 轮询 / 下载
 pi_mode/media/backends/minimax.py   适配现有 MediaBackend 协议
+pi_mode/media/music.py              音乐路由：复用 audio/plan.json + data/audio.json，给 mrtlib 生产命令（不调用 mrtlib）
 ```
 
 设计要点：
@@ -77,8 +80,9 @@ pi_mode/media/backends/minimax.py   适配现有 MediaBackend 协议
 | 位置 | 改动 |
 |---|---|
 | `backends/base.py` | `get_backend(name, project_path=None)` 增加 `minimax`；缺 API Key 时抛 `BackendNotAvailable` |
-| `backends/minimax.py` | 实现 `generate_image` / `image_to_video` / `query_video`；音乐、抠图、超分、问答明确报未实现 |
-| `executor.py` | 非 dryrun 分支：图片「生成 → 下载 → register」；视频「提交 → 记 `submitted`」；新增 `poll_video_task` |
+| `backends/minimax.py` | 实现 `generate_image` / `image_to_video` / `query_video`；音乐（指向本地 mrt-toolkit）、抠图、超分、问答明确报未实现 |
+| `executor.py` | 非 dryrun 分支：图片「生成 → 下载 → register」；视频「提交 → 记 `submitted`」；新增 `poll_video_task`；音乐任务在构造后端之前就被路由掉（纯音乐任务不构造后端、不需要 `--yes`） |
+| `media/music.py` | 音乐路由：找 `audio/plan.json` / `data/audio.json`，匹配 plan 条目与运行时 stem（`res://audio/<stem>`），给 `mrtlib.batch` 生产命令与后处理步骤 |
 | `cli.py` | `--backend minimax`；真实后端强制 `--yes`；新增 `video-task` 子命令（查询 / 下载 / 登记） |
 
 L1（`prompts/media_plan.txt`）、L2（`plan.py`）、L4（Godot 运行时）**不改**。
@@ -118,6 +122,11 @@ MINIMAX_UPLOAD_TIMEOUT=300
 
 ## 8. 已知缺口与风险
 
+- **音乐不走 MiniMax（已定案）**：MiniMax 文档只覆盖图像与视频，音乐交给仓库已有的本地 mrt-toolkit 链路。
+  执行层 `executor.run()` 在**构造后端之前**就把音乐任务路由到 `pi_mode/media/music.py`，把生产命令
+  （`python -m mrtlib.batch "<plan.json>"`）、运行时落点（`res://audio/<cues 里的 stem>`）与后处理步骤
+  写进 `media_report.json` 的 `skipped[].music`；`status` / `generate` 都会打印。因此纯音乐任务不会因缺
+  `MINIMAX_API_KEY` 或缺 `--yes` 而失败，本仓库也不调用 mrtlib（未安装）。
 - **立绘透明背景（已补齐框架，未联调）**：H3-Image 不支持透明背景，所以改成两段式 ——
   生成时在 prompt 末尾追加「均匀纯色色键背景」硬约束并写色键旁注（`pi_mode/media/matting.py`），
   生成后用本地 ffmpeg 色键抠图（`colorkey` + `despill` + alpha 校验）。抠图后端可插拔：
@@ -150,4 +159,4 @@ MINIMAX_UPLOAD_TIMEOUT=300
 | S2-b | 后端适配 + 执行层真实分支 + CLI | 本次已落地（未测试） |
 | S2-c | 联调与验收（见 §7） | 待做 |
 | S3 | 视频转码打磨（首尾交叉淡化 / ping-pong） | 待做 |
-| S4 | 音乐后端 / Twine / Quiz 媒体 | 待做 |
+| S4 | Twine / Quiz 媒体（音乐已定为本地 mrt-toolkit，不做音乐后端） | 待做 |
