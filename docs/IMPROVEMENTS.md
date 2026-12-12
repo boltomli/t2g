@@ -413,10 +413,10 @@ MRT2 需要"状态 → 英文风格 prompt"的词库（其 design.md §5 步骤 
 
 ### 10.3 问题与代价（按严重度）
 
-1. **Godot 运行时依赖（最硬）**：现有产物是"裸 Godot 4.7 打开即跑、零依赖"。
+1. **Godot 运行时依赖（最硬）**：现有产物是"裸 Godot 4.8 打开即跑、零依赖"。
    改用 Ink 要引入 `godot-ink`（GDExtension + inkcpp，需各平台预编译 addon 打进每个
    生成项目）或 `inkgd`（纯 GDScript 移植，性能与维护状况需实测）。带来 addon 与
-   Godot 版本绑定（我们锁 4.7）、导出模板要带二进制等风险。
+   Godot 版本绑定（我们锁 4.8）、导出模板要带二进制等风险。
 2. **表现层元数据退化成 tag**：Ink 只给"文本 + tag 字符串"。现有 `type/speaker/effect/
    tension/consequences/ending_hint/sub_text/plot_impact` 都是有 schema 的字段，
    被运行时、QA、音频、素材清单消费。改 tag 后一个拼写错误会**静默丢立绘/音效**，

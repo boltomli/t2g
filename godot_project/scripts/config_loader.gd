@@ -99,7 +99,7 @@ func _apply_config(key: String, value: String) -> void:
 		"llm_api_key":
 			config["llm_api_key"] = value
 		"llm_temperature":
-			config["llm_temperature"] = value.toFloat()
+			config["llm_temperature"] = value.to_float()
 		"llm_max_tokens":
 			config["llm_max_tokens"] = value.to_int()
 		"llm_timeout":
@@ -151,5 +151,5 @@ func reset_config() -> void:
 func print_config() -> void:
 	print("\n=== 当前配置 ===")
 	for key in config:
-		print(f"  {key}: {config[key]}")
+		print("  %s: %s" % [key, config[key]])
 	print("================\n")

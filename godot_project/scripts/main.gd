@@ -7,15 +7,15 @@ signal text_analyzed(analysis: Dictionary)
 signal game_type_selected(game_type: String)
 
 ## 组件引用
-@onready var text_input = $VBoxContainer/TextInput
+@onready var text_input = $TextInput
 @onready var analyze_button = $VBoxContainer/Buttons/AnalyzeButton
 @onready var example_button = $VBoxContainer/Buttons/ExampleButton
 @onready var status_label = $VBoxContainer/StatusLabel
 
 @onready var analysis_panel = $AnalysisPanel
-@onready var world_label = $AnalysisPanel/VBox/WorldLabel
-@onready var characters_label = $AnalysisPanel/VBox/CharactersLabel
-@onready var themes_label = $AnalysisPanel/VBox/ThemesLabel
+@onready var world_label = $AnalysisPanel/VBox/ScrollContainer/ContentVBox/WorldLabel
+@onready var characters_label = $AnalysisPanel/VBox/ScrollContainer/ContentVBox/CharactersLabel
+@onready var themes_label = $AnalysisPanel/VBox/ScrollContainer/ContentVBox/ThemesLabel
 
 @onready var game_type_panel = $GameTypePanel
 @onready var game_types_container = $GameTypePanel/VBox/ScrollContainer/GameTypes
@@ -362,7 +362,7 @@ func _on_game_generated(project_path: String) -> void:
 	vbox.add_child(path_label)
 	
 	var info_label = RichTextLabel.new()
-	info_label.text = "[center]使用Godot 4.7打开此目录即可运行游戏。[/center]"
+	info_label.text = "[center]使用Godot 4.8打开此目录即可运行游戏。[/center]"
 	info_label.bbcode_enabled = true
 	info_label.fit_content = true
 	vbox.add_child(info_label)
@@ -467,7 +467,7 @@ func _on_about_button_pressed() -> void:
 • 支持多种游戏类型
 
 [b]技术:[b]
-• Godot 4.7 游戏引擎
+• Godot 4.8 游戏引擎
 • LM Studio / OpenAI兼容API
 • 分块处理和重试机制
 

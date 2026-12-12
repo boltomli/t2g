@@ -6,10 +6,10 @@ Text2Game 是一个元游戏系统，可以将任意文本转换为可玩游戏�
 
 ## 双模式架构
 
-### 模式1: Godot 4.7 独立应用
+### 模式1: Godot 4.8 独立应用
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    Godot 4.7 应用程序                         │
+│                    Godot 4.8 应用程序                         │
 ├─────────────────────────────────────────────────────────────┤
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐ │
 │  │  文本输入UI   │  │  LLM分析器   │  │   游戏生成引擎       │ │
@@ -120,7 +120,7 @@ LLM生成游戏配置 (game_config.json)
 text2game/
 ├── ARCHITECTURE.md          # 本文档
 ├── README.md                # 使用说明
-├── godot_project/           # Godot 4.7项目
+├── godot_project/           # Godot 4.8项目
 │   ├── project.godot
 │   ├── scenes/
 │   │   ├── main.tscn       # 主界面
@@ -154,7 +154,7 @@ text2game/
 
 ## 技术栈
 
-- **游戏引擎**: Godot 4.7 (GDScript)
+- **游戏引擎**: Godot 4.8 (GDScript)
 - **LLM**: 本地LM Studio / OpenAI兼容API
 - **UI**: Godot Control节点
 - **数据格式**: JSON, GDScript动态加载

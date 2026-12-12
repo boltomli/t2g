@@ -159,7 +159,7 @@ config_version=5
 config/name="{title}"
 config/description="由Text2Game生成的游戏"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
 

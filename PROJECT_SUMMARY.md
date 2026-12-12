@@ -3,7 +3,7 @@
 ## 项目完成状态
 
 ✓ 项目结构完整
-✓ Godot 4.7项目已创建
+✓ Godot 4.8项目已创建
 ✓ 核心脚本已编写
 ✓ Pi Agent模式脚本已创建
 ✓ 示例文本已准备
@@ -75,7 +75,7 @@
 
 ## 技术栈
 
-- **游戏引擎**: Godot 4.7
+- **游戏引擎**: Godot 4.8
 - **编程语言**: GDScript, Python
 - **LLM接口**: OpenAI兼容API (LM Studio)
 - **UI框架**: Godot Control节点

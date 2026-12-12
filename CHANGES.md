@@ -1,5 +1,48 @@
 # 更新日志
 
+## 2026-12-12 Godot 4.7 → 4.8 升级
+
+### 背景
+
+项目此前锁定 Godot 4.7（`config/features` 与文档均为 4.7）。本次按官方迁移指南
+<https://docs.godotengine.org/en/4.8/tutorials/migrating/upgrading_to_godot_4.8.html>
+逐条核对 4.7 → 4.8 的破坏性变更、行为变更与默认值变更。
+
+### 变更
+
+- **版本标签 4.7 → 4.8**（4 处生成源，`config/features=PackedStringArray("4.8", "GL Compatibility")`）：
+  - `godot_project/project.godot`
+  - `godot_project/scripts/game_generator.gd`（内置生成器模板）
+  - `pi_mode/generate.py`（通用生成器模板）
+  - `pi_mode/generators/visual_novel.py`（VN 生成器模板）
+- **版本声明同步**：`main.gd` 的生成完成提示与「关于」对话框、`ARCHITECTURE.md`、
+  `PROJECT_SUMMARY.md`、`QUICKSTART.md`、`docs/IMPROVEMENTS.md`、
+  `.agent/skills/visual-novel-generator/SKILL.md`
+- **修复阻塞 4.8 加载的既有缺陷**（均为仓库原有缺陷，与 4.8 无关，**非 4.8 引入**）：
+  - `godot_project/scripts/config_loader.gd`：GDScript 不支持 f-string 语法，
+    `print(f"  {key}: {config[key]}")` 解析失败 → 改用 `"  %s: %s" % [key, config[key]]`
+  - `godot_project/scripts/config_loader.gd`：`String.toFloat()` 是 Godot 3 API → `String.to_float()`
+  - `godot_project/scripts/main.gd`：4 处节点路径与 `main.tscn` 实际结构不一致
+    （`TextInput` 是 `Main` 的直接子节点；三个结果标签位于
+    `AnalysisPanel/VBox/ScrollContainer/ContentVBox` 下）→ 按场景实际结构调整
+- **`.gitignore` 增加 `*.uid`**：Godot 4.4+ 导入脚本时会生成 `.gd.uid` 副产物，
+  与既有 `*.import` 规则一致地排除
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `godot --headless --path godot_project --import` | 0 错误（修复前 2 个解析错误 + 4 处节点缺失） |
+| `godot --headless --path godot_project --quit` | 0 错误、0 节点缺失 |
+| 生成 VN 产物的 `project.godot` | `config/features` = `"4.8"` |
+| `godot --headless --path <VN产物> --import` / `--quit` | 0 错误 |
+| `uv run python -m pytest -q` | 134 passed（与升级前基线一致） |
+| 中文文件名 import/load（`背景 测试.png`、`立绘 角色.png`） | 4.8 下 `.import` 正常生成，`load()` 返回 `CompressedTexture2D` |
+| `.ogv` 未 import 直接 `load()` | 返回 `VideoStreamTheora`（结论不变） |
+| 未 import 的 `.png`：`load()` 失败 + `Image.load_from_file()` 兜底 | 与 `docs/MEDIA_SKELETON.md` 结论一致（4.8 复验） |
+| 强制注入媒体层（`--media-layer force`）的 VN 产物 | `t2g_media_layer.gd` 在 4.8 下 import/运行 0 错误，autoload `T2GMedia` 正常注册 |
+| `audio/video/video_delay_compensation_ms` 默认值 | 4.8 下仍为 `0`（`docs/MEDIA_SKELETON.md` 结论不变，无需改 `project.godot`） |
+
 ## 2026-12-06 缓存自愈 · 素材运行时兜底 · 导出模板
 
 ### 问题：本地 LLM 缓存被仓库自己的测试清空

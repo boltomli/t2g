@@ -117,14 +117,14 @@ L2 负责把语义键换算成 `res://` 路径与调用参数。这样即使 LLM
 `current_chapter_id` / `current_lines[current_line_index].speaker`，
 据此切换背景 / 立绘 / 音频。字段不存在时静默 no-op（主菜单、非 VN 场景安全）。
 
-素材加载双路径（Godot 4.7.2 实测必要）：
+素材加载双路径（Godot 4.8 实测必要）：
 
 1. `ResourceLoader.exists()` + `load()` —— 需要素材已被 import
 2. 否则 `Image.load()` 兜底 —— 未 import 也能显示（导出后会失效）
 
 `--import` 建议在放素材后跑一次：`godot --headless --path <project> --import`。
 
-已知实测结论（Godot 4.7.2）：
+已知实测结论（Godot 4.8）：
 
 - `.ogv` 可直接 `load()`，**不需要 import**
 - `.png` 未 import 时 `load()` 会报 `No loader found`，须走 `Image.load()` 兜底

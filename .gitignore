@@ -37,6 +37,7 @@ Thumbs.db
 # Godot
 .godot/
 *.import
+*.uid
 
 # Logs
 *.log

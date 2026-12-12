@@ -1,11 +1,11 @@
 ---
 name: visual-novel-generator
-description: "Generate complete Godot 4.7 visual novel projects with branching dialogue, relationship tracking, multi-endings, and typewriter effects. Use when the user says 'visual novel', '视觉小说', 'VN', 'galgame', '互动小说游戏', 'dialogue game', or wants a polished dialogue-driven game from text."
+description: "Generate complete Godot 4.8 visual novel projects with branching dialogue, relationship tracking, multi-endings, and typewriter effects. Use when the user says 'visual novel', '视觉小说', 'VN', 'galgame', '互动小说游戏', 'dialogue game', or wants a polished dialogue-driven game from text."
 ---
 
 # Visual Novel Generator
 
-Generates a complete Godot 4.7 visual novel project with a sophisticated three-stage pipeline: outline → branch planning → dialogue generation. Produces a runnable Godot project with typewriter effects, choice systems, relationship tracking, and multiple endings.
+Generates a complete Godot 4.8 visual novel project with a sophisticated three-stage pipeline: outline → branch planning → dialogue generation. Produces a runnable Godot project with typewriter effects, choice systems, relationship tracking, and multiple endings.
 
 ## Quick Start
 
@@ -19,7 +19,7 @@ uv run python -m pi_mode.analyze <text_file.txt> -o analysis.json
 uv run python -m pi_mode.generate -a analysis.json -t visual_novel -n my_vn
 ```
 
-Output: `generated_games/my_vn/` — a complete Godot 4.7 project. Open in Godot Editor or run with `godot --path generated_games/my_vn`.
+Output: `generated_games/my_vn/` — a complete Godot 4.8 project. Open in Godot Editor or run with `godot --path generated_games/my_vn`.
 
 ## Pipeline Overview
 
@@ -189,7 +189,7 @@ godot --path generated_games/my_vn --export-release "Windows Desktop" my_vn.exe
 
 **LLM not available**: Use `--no-llm` for template-based generation, or check `LLM_API_URL` in `.env`.
 
-**Godot not found**: Install Godot 4.7 from https://godotengine.org. The generated project requires Godot 4.7+.
+**Godot not found**: Install Godot 4.8 from https://godotengine.org. The generated project requires Godot 4.8+.
 
 **Game crashes on start**: Check the Godot console for errors. The most common issue is missing data files — ensure the `data/` directory is complete.
 

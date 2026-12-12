@@ -4,7 +4,7 @@
 
 - **LM Studio** — 启动并加载模型（推荐 `google/gemma-4-12b-qat`），开启本地服务器（默认端口 1234）
 - **Python 3.10+** — 通过 [uv](https://github.com/astral-sh/uv) 管理
-- **Godot 4.7**（可选，仅 Godot 游戏类型需要）
+- **Godot 4.8**（可选，仅 Godot 游戏类型需要）
 
 ```bash
 uv sync

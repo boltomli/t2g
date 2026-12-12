@@ -5,7 +5,7 @@
 全仓库**唯一**的 id 实现处：运行时不再重复实现（运行时只读 media_bind.json）。
 规则：
 - NFKC 归一 → 空白与不安全字符折叠为 `_` → 合并下划线 → 去首尾 `_`/`-` → ASCII 小写
-- 中文默认保留（已实测 Godot 4.7.2 可正常 import/load 中文文件名）
+- 中文默认保留（已实测 Godot 4.8 可正常 import/load 中文文件名）
 - ascii_only=True 时非 ASCII 部分替换为 md5 短哈希
 - 超长截断并追加哈希后缀；空串回退 `id_<hash>`
 """

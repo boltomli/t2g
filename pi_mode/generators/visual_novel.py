@@ -1535,7 +1535,7 @@ config_version=5
 config/name="{title}"
 config/description="基于「{title}」生成的视觉小说"
 run/main_scene="res://scenes/main_menu.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
 
